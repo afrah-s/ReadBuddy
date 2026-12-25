@@ -1,0 +1,250 @@
+"use client";
+
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
+
+const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
+const ALLOWED_TYPES = new Set(["image/jpeg", "image/png"]);
+const MAX_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+const EMPTY_PAGE_MESSAGE = "Couldn't read this page. Try a clearer photo.";
+
+interface ParseResponse {
+  text: string;
+  job_id: string;
+  status: string;
+}
+
+export default function HomePage() {
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [extractedText, setExtractedText] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+      }
+    };
+  }, [previewUrl]);
+
+  function resetAll() {
+    if (previewUrl) {
+      URL.revokeObjectURL(previewUrl);
+    }
+    setSelectedFile(null);
+    setPreviewUrl(null);
+    setExtractedText(null);
+    setErrorMessage(null);
+    if (cameraInputRef.current) cameraInputRef.current.value = "";
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
+  function handleFileSelected(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setExtractedText(null);
+    setErrorMessage(null);
+
+    if (!ALLOWED_TYPES.has(file.type)) {
+      setErrorMessage("Please choose a JPG or PNG image.");
+      return;
+    }
+
+    if (file.size > MAX_SIZE_BYTES) {
+      setErrorMessage("That image is too large. Please keep it under 10 MB.");
+      return;
+    }
+
+    if (previewUrl) {
+      URL.revokeObjectURL(previewUrl);
+    }
+
+    setSelectedFile(file);
+    setPreviewUrl(URL.createObjectURL(file));
+  }
+
+  async function handleReadPage() {
+    if (!selectedFile) return;
+
+    if (!API_URL) {
+      setErrorMessage(
+        "API URL is missing. Set NEXT_PUBLIC_API_URL in web/.env.local and restart."
+      );
+      return;
+    }
+
+    setIsLoading(true);
+    setExtractedText(null);
+    setErrorMessage(null);
+
+    try {
+      const formData = new FormData();
+      formData.append("file", selectedFile);
+
+      const response = await fetch(`${API_URL}/pages`, {
+        method: "POST",
+        body: formData,
+      });
+
+      let payload: Partial<ParseResponse> & { detail?: string } = {};
+      try {
+        payload = await response.json();
+      } catch {
+        payload = {};
+      }
+
+      if (!response.ok) {
+        setErrorMessage(
+          payload.detail || "Something went wrong while reading this page."
+        );
+        return;
+      }
+
+      const text = (payload.text ?? "").trim();
+      if (!text) {
+        setErrorMessage(EMPTY_PAGE_MESSAGE);
+        return;
+      }
+
+      setExtractedText(text);
+    } catch {
+      setErrorMessage(
+        "Could not reach the ReadBuddy API. Make sure the backend is running."
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  return (
+    <main className="mx-auto flex min-h-screen w-full max-w-md flex-col px-4 py-8 sm:max-w-lg sm:py-12">
+      <header className="mb-6">
+        <p className="text-xs font-semibold tracking-wider text-indigo-600 uppercase">
+          ReadBuddy
+        </p>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
+          Scan a book page
+        </h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Take a clear photo of an English book page or choose a JPG/PNG image.
+        </p>
+      </header>
+
+      <input
+        ref={cameraInputRef}
+        type="file"
+        accept="image/jpeg,image/png"
+        capture="environment"
+        onChange={handleFileSelected}
+        className="hidden"
+        aria-label="Take a photo"
+      />
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/jpeg,image/png"
+        onChange={handleFileSelected}
+        className="hidden"
+        aria-label="Choose a photo"
+      />
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        {!previewUrl ? (
+          <div className="flex flex-col gap-3">
+            <button
+              type="button"
+              onClick={() => cameraInputRef.current?.click()}
+              className="w-full rounded-xl bg-slate-900 px-4 py-3.5 text-sm font-semibold text-white transition hover:bg-slate-800 active:scale-[0.99]"
+            >
+              Take photo
+            </button>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3.5 text-sm font-semibold text-slate-800 transition hover:bg-slate-50 active:scale-[0.99]"
+            >
+              Choose JPG or PNG
+            </button>
+            <p className="pt-1 text-center text-xs text-slate-500">
+              Max file size: 10 MB
+            </p>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-4">
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
+              <img
+                src={previewUrl}
+                alt="Selected book page preview"
+                className="max-h-80 w-full object-contain"
+              />
+            </div>
+
+            {isLoading ? (
+              <div
+                role="status"
+                aria-live="polite"
+                className="flex items-center justify-center gap-3 rounded-xl bg-slate-50 px-4 py-4 text-sm font-medium text-slate-700"
+              >
+                <span className="h-5 w-5 animate-spin rounded-full border-2 border-slate-300 border-t-indigo-600" />
+                <span>Reading page with Sarvam Document AI…</span>
+              </div>
+            ) : (
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={handleReadPage}
+                  className="flex-1 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-500 active:scale-[0.99]"
+                >
+                  {extractedText ? "Read again" : "Extract text"}
+                </button>
+                <button
+                  type="button"
+                  onClick={resetAll}
+                  className="rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                >
+                  Clear
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {errorMessage && (
+        <section
+          role="alert"
+          className="mt-4 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+        >
+          <p className="font-semibold">Unable to read page</p>
+          <p className="mt-1">{errorMessage}</p>
+        </section>
+      )}
+
+      {extractedText && (
+        <section className="mt-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-slate-900">
+              Extracted text
+            </h2>
+            <button
+              type="button"
+              onClick={resetAll}
+              className="text-xs font-semibold text-indigo-600 hover:text-indigo-500"
+            >
+              Scan another page
+            </button>
+          </div>
+          <div className="max-h-[55vh] overflow-y-auto whitespace-pre-wrap break-words rounded-xl bg-slate-50 p-3.5 text-sm leading-relaxed text-slate-800">
+            {extractedText}
+          </div>
+        </section>
+      )}
+    </main>
+  );
+}

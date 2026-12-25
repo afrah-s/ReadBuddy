@@ -1,0 +1,132 @@
+from pathlib import Path
+
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
+
+from config import (
+    DOC_AI_LANGUAGE,
+    DOC_AI_POLL_INTERVAL_SECONDS,
+    DOC_AI_TIMEOUT_SECONDS,
+    MAX_UPLOAD_BYTES,
+    MAX_UPLOAD_MB,
+    get_allowed_origins,
+    get_sarvam_api_key,
+)
+from sarvam_doc_ai import (
+    DocAIAuthError,
+    DocAIConfigError,
+    DocAICreditsError,
+    DocAIJobFailedError,
+    DocAIRateLimitError,
+    DocAITimeoutError,
+    DocAIUpstreamError,
+    parse_page_image,
+)
+
+ALLOWED_CONTENT_TYPES = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+}
+ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png"}
+READ_CHUNK_SIZE = 1024 * 1024  # 1 MiB
+
+app = FastAPI(title="ReadBuddy API", version="0.1.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=get_allowed_origins(),
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["*"],
+)
+
+
+class PageParseResponse(BaseModel):
+    text: str
+    job_id: str
+    status: str
+
+
+def _validate_file_type(file: UploadFile) -> tuple[str, str]:
+    filename = Path(file.filename or "page.jpg").name
+    ext = Path(filename).suffix.lower()
+    content_type = (file.content_type or "").split(";")[0].strip().lower()
+
+    if content_type == "image/jpg":
+        content_type = "image/jpeg"
+
+    if content_type not in ALLOWED_CONTENT_TYPES or (ext and ext not in ALLOWED_EXTENSIONS):
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported file type. Please upload a JPG or PNG image.",
+        )
+
+    if not ext:
+        filename = f"{filename}{ALLOWED_CONTENT_TYPES[content_type]}"
+
+    return filename, content_type
+
+
+async def _read_bounded(file: UploadFile, max_bytes: int) -> bytes:
+    chunks: list[bytes] = []
+    total = 0
+
+    while True:
+        chunk = await file.read(READ_CHUNK_SIZE)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail=f"File is too large. Maximum allowed size is {MAX_UPLOAD_MB} MB.",
+            )
+        chunks.append(chunk)
+
+    data = b"".join(chunks)
+    if not data:
+        raise HTTPException(status_code=400, detail="The uploaded file is empty.")
+    return data
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.post("/pages", response_model=PageParseResponse)
+async def create_page(file: UploadFile = File(...)) -> PageParseResponse:
+    filename, content_type = _validate_file_type(file)
+    file_bytes = await _read_bounded(file, MAX_UPLOAD_BYTES)
+
+    try:
+        result = await run_in_threadpool(
+            parse_page_image,
+            api_key=get_sarvam_api_key(),
+            file_bytes=file_bytes,
+            filename=filename,
+            content_type=content_type,
+            language=DOC_AI_LANGUAGE,
+            poll_interval_seconds=DOC_AI_POLL_INTERVAL_SECONDS,
+            timeout_seconds=DOC_AI_TIMEOUT_SECONDS,
+        )
+    except DocAIConfigError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    except DocAIAuthError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except DocAICreditsError as exc:
+        raise HTTPException(status_code=402, detail=str(exc)) from exc
+    except DocAIRateLimitError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    except DocAITimeoutError as exc:
+        raise HTTPException(status_code=504, detail=str(exc)) from exc
+    except (DocAIJobFailedError, DocAIUpstreamError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    return PageParseResponse(
+        text=result.text,
+        job_id=result.job_id,
+        status=result.status,
+    )
