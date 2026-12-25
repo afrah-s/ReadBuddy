@@ -31,6 +31,12 @@ MAX_EXPLAIN_CHARS: int = int(os.getenv("MAX_EXPLAIN_CHARS", "20000"))
 EXPLAIN_MAX_TOKENS: int = int(os.getenv("EXPLAIN_MAX_TOKENS", "1024"))
 QUIZ_MAX_TOKENS: int = int(os.getenv("QUIZ_MAX_TOKENS", "2048"))
 
+STT_MODEL: str = os.getenv("STT_MODEL", "saaras:v4").strip() or "saaras:v4"
+STT_MODE: str = os.getenv("STT_MODE", "codemix").strip() or "codemix"
+MAX_RECALL_AUDIO_MB: int = int(os.getenv("MAX_RECALL_AUDIO_MB", "5"))
+MAX_RECALL_AUDIO_BYTES: int = MAX_RECALL_AUDIO_MB * 1024 * 1024
+RECALL_MAX_TOKENS: int = int(os.getenv("RECALL_MAX_TOKENS", "1024"))
+
 TTS_MODEL: str = os.getenv("TTS_MODEL", "bulbul:v4-flash").strip() or "bulbul:v4-flash"
 TTS_MAX_CHARS_PER_CHUNK: int = int(os.getenv("TTS_MAX_CHARS_PER_CHUNK", "2500"))
 TTS_MAX_TOTAL_CHARS: int = int(os.getenv("TTS_MAX_TOTAL_CHARS", "15000"))
@@ -38,6 +44,7 @@ TTS_SAMPLE_RATE: int = int(os.getenv("TTS_SAMPLE_RATE", "22050"))
 TTS_PACE: float = float(os.getenv("TTS_PACE", "0.92"))
 TTS_SPEAKER_KN: str = os.getenv("TTS_SPEAKER_KN", "suchitra_kn_narration").strip() or "suchitra_kn_narration"
 TTS_SPEAKER_HI: str = os.getenv("TTS_SPEAKER_HI", "shubh_hi_stories_mixed").strip() or "shubh_hi_stories_mixed"
+TTS_SPEAKER_EN: str = os.getenv("TTS_SPEAKER_EN", "shubh_en_audiobook").strip() or "shubh_en_audiobook"
 
 # Proxy & rate limiting
 TRUST_PROXY_HEADERS: bool = os.getenv("TRUST_PROXY_HEADERS", "false").strip().lower() in (
@@ -53,9 +60,11 @@ RATE_LIMIT_PAGES_PER_IP: int = int(os.getenv("RATE_LIMIT_PAGES_PER_IP", "10"))
 RATE_LIMIT_EXPLAIN_PER_IP: int = int(os.getenv("RATE_LIMIT_EXPLAIN_PER_IP", "15"))
 RATE_LIMIT_SPEAK_PER_IP: int = int(os.getenv("RATE_LIMIT_SPEAK_PER_IP", "30"))
 RATE_LIMIT_QUIZ_PER_IP: int = int(os.getenv("RATE_LIMIT_QUIZ_PER_IP", "12"))
+RATE_LIMIT_RECALL_PER_IP: int = int(os.getenv("RATE_LIMIT_RECALL_PER_IP", "15"))
 
 # Global backstop limits per endpoint across all IPs per window
 RATE_LIMIT_PAGES_GLOBAL: int = int(os.getenv("RATE_LIMIT_PAGES_GLOBAL", "60"))
 RATE_LIMIT_EXPLAIN_GLOBAL: int = int(os.getenv("RATE_LIMIT_EXPLAIN_GLOBAL", "90"))
 RATE_LIMIT_SPEAK_GLOBAL: int = int(os.getenv("RATE_LIMIT_SPEAK_GLOBAL", "180"))
 RATE_LIMIT_QUIZ_GLOBAL: int = int(os.getenv("RATE_LIMIT_QUIZ_GLOBAL", "60"))
+RATE_LIMIT_RECALL_GLOBAL: int = int(os.getenv("RATE_LIMIT_RECALL_GLOBAL", "90"))

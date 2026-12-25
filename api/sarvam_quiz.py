@@ -7,11 +7,12 @@ from typing import Literal
 from pydantic import BaseModel, Field, ValidationError
 from sarvamai import SarvamAI
 
-QuizLanguage = Literal["kn", "hi"]
+QuizLanguage = Literal["kn", "hi", "en"]
 
 _LANGUAGE_INSTRUCTIONS: dict[QuizLanguage, tuple[str, str]] = {
     "kn": ("Kannada", "Kannada script (ಕನ್ನಡ ಲಿಪಿ)"),
     "hi": ("Hindi", "Devanagari script (देवनागरी लिपि)"),
+    "en": ("English", "clear, simple English"),
 }
 
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", flags=re.DOTALL | re.IGNORECASE)

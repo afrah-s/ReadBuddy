@@ -1,10 +1,230 @@
 @import "tailwindcss";
 
 :root {
-  color-scheme: light;
+  --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+  --font-serif: "EB Garamond", Georgia, "Times New Roman", serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
 }
 
 body {
-  background-color: #f8fafc;
-  color: #0f172a;
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+}
+
+.rb-display {
+  font-family: var(--font-display);
+}
+
+.rb-serif {
+  font-family: var(--font-serif);
+}
+
+/* 3D Open-Book Page Turn */
+.rb-book-stage {
+  perspective: 1800px;
+}
+
+@keyframes rbPageTurnIn {
+  0% {
+    opacity: 0.25;
+    transform: perspective(1800px) rotateY(-18deg) translateX(18px) scale(0.985);
+    filter: brightness(0.75);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1800px) rotateY(0deg) translateX(0) scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes rbPageTurnBack {
+  0% {
+    opacity: 0.25;
+    transform: perspective(1800px) rotateY(18deg) translateX(-18px) scale(0.985);
+    filter: brightness(0.75);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1800px) rotateY(0deg) translateX(0) scale(1);
+    filter: brightness(1);
+  }
+}
+
+.rb-page-next {
+  transform-origin: left center;
+  animation: rbPageTurnIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rb-page-prev {
+  transform-origin: right center;
+  animation: rbPageTurnBack 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Atmospheric smoke & embers */
+@keyframes rbSmokeDrift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(40px, 28px, 0) scale(1.12);
+  }
+}
+
+@keyframes rbSmokeDriftAlt {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1.06);
+  }
+  50% {
+    transform: translate3d(-44px, -30px, 0) scale(0.94);
+  }
+}
+
+.rb-smoke {
+  animation: rbSmokeDrift 16s ease-in-out infinite;
+}
+
+.rb-smoke-alt {
+  animation: rbSmokeDriftAlt 19s ease-in-out infinite;
+}
+
+@keyframes rbEmberRise {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.6);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.85;
+  }
+  80% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(24px, -108vh, 0) scale(1.1);
+    opacity: 0;
+  }
+}
+
+.rb-ember {
+  animation-name: rbEmberRise;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@keyframes rbRainFall {
+  0% {
+    transform: translate3d(0, -10vh, 0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translate3d(-18px, 115vh, 0);
+    opacity: 0;
+  }
+}
+
+.rb-rain {
+  animation-name: rbRainFall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@keyframes rbFlicker {
+  0%,
+  100% {
+    opacity: 0.92;
+  }
+  12% {
+    opacity: 0.72;
+  }
+  18% {
+    opacity: 0.98;
+  }
+  48% {
+    opacity: 0.84;
+  }
+  65% {
+    opacity: 0.96;
+  }
+  72% {
+    opacity: 0.7;
+  }
+}
+
+.rb-flicker {
+  animation: rbFlicker 7s ease-in-out infinite;
+}
+
+@keyframes rbEyesPulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+.rb-eyes {
+  animation: rbEyesPulse 5.5s ease-in-out infinite;
+}
+
+.rb-eyes-active {
+  animation: rbEyesPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes rbKineticBeat {
+  0%,
+  100% {
+    transform: scale(1) rotate(-2deg);
+    opacity: 0.72;
+  }
+  25% {
+    transform: scale(1.12) rotate(1.5deg);
+    opacity: 1;
+    text-shadow: 0 0 18px currentColor;
+  }
+  50% {
+    transform: scale(1) rotate(-1deg);
+    opacity: 0.78;
+  }
+}
+
+.rb-kinetic {
+  display: inline-block;
+  animation: rbKineticBeat 2.4s ease-in-out infinite;
+}
+
+@keyframes rbWave {
+  0%,
+  100% {
+    transform: scaleY(0.32);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.rb-wave-bar {
+  transform-origin: bottom;
+  animation: rbWave 0.9s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rb-page-next,
+  .rb-page-prev,
+  .rb-smoke,
+  .rb-smoke-alt,
+  .rb-ember,
+  .rb-rain,
+  .rb-flicker,
+  .rb-eyes,
+  .rb-eyes-active,
+  .rb-kinetic,
+  .rb-wave-bar {
+    animation: none !important;
+  }
 }

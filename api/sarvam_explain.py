@@ -4,11 +4,12 @@ from typing import Literal
 
 from sarvamai import SarvamAI
 
-ExplainLanguage = Literal["kn", "hi"]
+ExplainLanguage = Literal["kn", "hi", "en"]
 
 _LANGUAGE_INSTRUCTIONS: dict[ExplainLanguage, tuple[str, str]] = {
     "kn": ("Kannada", "Kannada script (ಕನ್ನಡ ಲಿಪಿ)"),
     "hi": ("Hindi", "Devanagari script (देवनागरी लिपि)"),
+    "en": ("English", "clear, simple English"),
 }
 
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", flags=re.DOTALL | re.IGNORECASE)

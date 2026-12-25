@@ -6,11 +6,23 @@ from typing import Literal
 
 from sarvamai import SarvamAI
 
-SpeakLanguage = Literal["kn", "hi"]
+SpeakLanguage = Literal["kn", "hi", "en"]
+SpeakMood = Literal["horror", "mystery", "adventure", "warm", "calm"]
 
 _LANGUAGE_CODES: dict[SpeakLanguage, str] = {
     "kn": "kn-IN",
     "hi": "hi-IN",
+    "en": "en-IN",
+}
+
+# Mood prosody presets within Sarvam Bulbul limits (pace 0.5..2.0, pitch -0.5..0.5).
+# Tuple: (pace, pitch, optional Hindi speaker override, optional English speaker override)
+_MOOD_PRESETS: dict[SpeakMood, tuple[float, float, str | None, str | None]] = {
+    "horror": (0.84, -0.12, "shubh_hi_stories_dramatic", "varun_en_suspense"),
+    "mystery": (0.88, -0.06, "shubh_hi_stories_dramatic", "varun_en_suspense"),
+    "adventure": (0.98, 0.04, "shubh_hi_stories_mixed", "shubh_en_audiobook"),
+    "warm": (0.90, 0.0, "roopa_hi_narration", "aditi_en_stories"),
+    "calm": (0.92, 0.0, None, "shubh_en_narration_gentle"),
 }
 
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?।॥\n])\s+")
@@ -145,6 +157,26 @@ def _concat_wav_bytes(wav_parts: list[bytes]) -> bytes:
     return output.getvalue()
 
 
+def resolve_mood_voice(
+    *,
+    language: SpeakLanguage,
+    default_speaker: str,
+    default_pace: float,
+    mood: SpeakMood | None,
+) -> tuple[str, float, float | None]:
+    """Return (speaker, pace, pitch) tuned for the requested book mood."""
+    if not mood or mood not in _MOOD_PRESETS:
+        return default_speaker, default_pace, None
+    pace, pitch, hi_override, en_override = _MOOD_PRESETS[mood]
+    if language == "hi" and hi_override:
+        speaker = hi_override
+    elif language == "en" and en_override:
+        speaker = en_override
+    else:
+        speaker = default_speaker
+    return speaker, pace, pitch if pitch != 0.0 else None
+
+
 def synthesize_speech(
     *,
     api_key: str,
@@ -154,6 +186,7 @@ def synthesize_speech(
     model: str = "bulbul:v4-flash",
     sample_rate: int = 22050,
     pace: float = 0.92,
+    pitch: float | None = None,
     max_chars_per_chunk: int = 2500,
 ) -> bytes:
     """Synthesize Kannada or Hindi speech via Sarvam Bulbul and return WAV bytes.
@@ -173,15 +206,18 @@ def synthesize_speech(
 
     for chunk in chunks:
         try:
-            response = client.text_to_speech.convert(
-                text=chunk,
-                language_code=language_code,
-                speaker=speaker,
-                model=model,
-                output_audio_codec="wav",
-                speech_sample_rate=sample_rate,
-                pace=pace,
-            )
+            kwargs: dict[str, object] = {
+                "text": chunk,
+                "language_code": language_code,
+                "speaker": speaker,
+                "model": model,
+                "output_audio_codec": "wav",
+                "speech_sample_rate": sample_rate,
+                "pace": pace,
+            }
+            if pitch is not None:
+                kwargs["pitch"] = pitch
+            response = client.text_to_speech.convert(**kwargs)  # type: ignore[arg-type]
         except Exception as exc:
             raise _map_sdk_exception(exc) from exc
 

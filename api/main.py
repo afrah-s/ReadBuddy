@@ -2,7 +2,7 @@ from pathlib import Path
 
 from typing import Literal
 
-from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
@@ -15,6 +15,8 @@ from config import (
     EXPLAIN_MAX_TOKENS,
     EXPLAIN_MODEL,
     MAX_EXPLAIN_CHARS,
+    MAX_RECALL_AUDIO_BYTES,
+    MAX_RECALL_AUDIO_MB,
     MAX_UPLOAD_BYTES,
     MAX_UPLOAD_MB,
     QUIZ_MAX_TOKENS,
@@ -24,9 +26,14 @@ from config import (
     RATE_LIMIT_PAGES_PER_IP,
     RATE_LIMIT_QUIZ_GLOBAL,
     RATE_LIMIT_QUIZ_PER_IP,
+    RATE_LIMIT_RECALL_GLOBAL,
+    RATE_LIMIT_RECALL_PER_IP,
     RATE_LIMIT_SPEAK_GLOBAL,
     RATE_LIMIT_SPEAK_PER_IP,
     RATE_LIMIT_WINDOW_SECONDS,
+    RECALL_MAX_TOKENS,
+    STT_MODE,
+    STT_MODEL,
     TRUSTED_PROXY_HOPS,
     TRUST_PROXY_HEADERS,
     TTS_MAX_CHARS_PER_CHUNK,
@@ -34,6 +41,7 @@ from config import (
     TTS_MODEL,
     TTS_PACE,
     TTS_SAMPLE_RATE,
+    TTS_SPEAKER_EN,
     TTS_SPEAKER_HI,
     TTS_SPEAKER_KN,
     get_allowed_origins,
@@ -70,13 +78,25 @@ from sarvam_quiz import (
     QuizValidationError,
     generate_quiz,
 )
+from sarvam_recall import (
+    RecallAuthError,
+    RecallConfigError,
+    RecallCreditsError,
+    RecallEmptyTranscriptError,
+    RecallRateLimitError,
+    RecallUpstreamError,
+    RecallValidationError,
+    transcribe_and_evaluate_recall,
+)
 from sarvam_tts import (
+    SpeakMood,
     TTSAuthError,
     TTSConfigError,
     TTSCreditsError,
     TTSEmptyAudioError,
     TTSRateLimitError,
     TTSUpstreamError,
+    resolve_mood_voice,
     synthesize_speech,
 )
 
@@ -85,6 +105,21 @@ ALLOWED_CONTENT_TYPES = {
     "image/png": ".png",
 }
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png"}
+ALLOWED_AUDIO_TYPES = {
+    "audio/webm": ".webm",
+    "video/webm": ".webm",
+    "audio/ogg": ".ogg",
+    "audio/opus": ".opus",
+    "audio/mp4": ".mp4",
+    "audio/x-m4a": ".m4a",
+    "audio/m4a": ".m4a",
+    "audio/wav": ".wav",
+    "audio/x-wav": ".wav",
+    "audio/mpeg": ".mp3",
+    "audio/mp3": ".mp3",
+    "audio/aac": ".aac",
+    "audio/flac": ".flac",
+}
 READ_CHUNK_SIZE = 1024 * 1024  # 1 MiB
 
 app = FastAPI(title="ReadBuddy API", version="0.1.0")
@@ -132,6 +167,14 @@ _limit_quiz = make_rate_limit_dependency(
     trust_proxy_headers=TRUST_PROXY_HEADERS,
     trusted_proxy_hops=TRUSTED_PROXY_HOPS,
 )
+_limit_recall = make_rate_limit_dependency(
+    limiter=_rate_limiter,
+    endpoint="/recall",
+    per_ip_limit=RATE_LIMIT_RECALL_PER_IP,
+    global_limit=RATE_LIMIT_RECALL_GLOBAL,
+    trust_proxy_headers=TRUST_PROXY_HEADERS,
+    trusted_proxy_hops=TRUSTED_PROXY_HOPS,
+)
 
 
 class PageParseResponse(BaseModel):
@@ -142,29 +185,40 @@ class PageParseResponse(BaseModel):
 
 class ExplainRequest(BaseModel):
     text: str = Field(..., min_length=1)
-    language: Literal["kn", "hi"]
+    language: Literal["kn", "hi", "en"]
 
 
 class ExplainResponse(BaseModel):
     explanation: str
-    language: Literal["kn", "hi"]
+    language: Literal["kn", "hi", "en"]
     model: str
 
 
 class SpeakRequest(BaseModel):
     text: str = Field(..., min_length=1)
-    language: Literal["kn", "hi"]
+    language: Literal["kn", "hi", "en"]
+    mood: SpeakMood | None = None
 
 
 class QuizRequest(BaseModel):
     text: str = Field(..., min_length=1)
-    language: Literal["kn", "hi"]
+    language: Literal["kn", "hi", "en"]
 
 
 class QuizResponse(BaseModel):
     questions: list[QuizQuestionModel]
-    language: Literal["kn", "hi"]
+    language: Literal["kn", "hi", "en"]
     model: str
+
+
+class RecallResponse(BaseModel):
+    transcript: str
+    summary: str
+    got_right: list[str]
+    missed_points: list[str]
+    language: Literal["kn", "hi", "en"]
+    stt_model: str
+    eval_model: str
 
 
 def _validate_file_type(file: UploadFile) -> tuple[str, str]:
@@ -307,7 +361,19 @@ async def speak_text(body: SpeakRequest) -> Response:
             detail=f"Text is too long to read aloud (max {TTS_MAX_TOTAL_CHARS:,} characters).",
         )
 
-    speaker = TTS_SPEAKER_KN if body.language == "kn" else TTS_SPEAKER_HI
+    default_speaker = (
+        TTS_SPEAKER_KN
+        if body.language == "kn"
+        else TTS_SPEAKER_HI
+        if body.language == "hi"
+        else TTS_SPEAKER_EN
+    )
+    speaker, pace, pitch = resolve_mood_voice(
+        language=body.language,
+        default_speaker=default_speaker,
+        default_pace=TTS_PACE,
+        mood=body.mood,
+    )
 
     try:
         audio_bytes = await run_in_threadpool(
@@ -318,7 +384,8 @@ async def speak_text(body: SpeakRequest) -> Response:
             speaker=speaker,
             model=TTS_MODEL,
             sample_rate=TTS_SAMPLE_RATE,
-            pace=TTS_PACE,
+            pace=pace,
+            pitch=pitch,
             max_chars_per_chunk=TTS_MAX_CHARS_PER_CHUNK,
         )
     except TTSConfigError as exc:
@@ -374,4 +441,80 @@ async def create_quiz(body: QuizRequest) -> QuizResponse:
         questions=result.questions,
         language=result.language,
         model=result.model,
+    )
+
+
+def _validate_audio_type(file: UploadFile) -> tuple[str, str]:
+    raw_type = (file.content_type or "").split(";")[0].strip().lower()
+    filename = Path(file.filename or "recall.webm").name
+
+    if raw_type not in ALLOWED_AUDIO_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported audio format. Please record again using WebM, MP4, OGG, WAV, or MP3.",
+        )
+
+    normalized_type = "audio/webm" if raw_type == "video/webm" else raw_type
+    if not Path(filename).suffix:
+        filename = f"{filename}{ALLOWED_AUDIO_TYPES[raw_type]}"
+    return filename, normalized_type
+
+
+@app.post(
+    "/recall",
+    response_model=RecallResponse,
+    dependencies=[Depends(_limit_recall)],
+)
+async def check_voice_recall(
+    file: UploadFile = File(...),
+    page_text: str = Form(...),
+    language: Literal["kn", "hi", "en"] = Form(...),
+) -> RecallResponse:
+    cleaned_page_text = page_text.strip()
+    if not cleaned_page_text:
+        raise HTTPException(status_code=400, detail="Page text cannot be empty.")
+    if len(cleaned_page_text) > MAX_EXPLAIN_CHARS:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Page text is too long to check recall (max {MAX_EXPLAIN_CHARS:,} characters).",
+        )
+
+    filename, content_type = _validate_audio_type(file)
+    audio_bytes = await _read_bounded(file, MAX_RECALL_AUDIO_BYTES)
+
+    try:
+        result = await run_in_threadpool(
+            transcribe_and_evaluate_recall,
+            api_key=get_sarvam_api_key(),
+            audio_bytes=audio_bytes,
+            filename=filename,
+            content_type=content_type,
+            page_text=cleaned_page_text,
+            language=language,
+            stt_model=STT_MODEL,
+            stt_mode=STT_MODE,
+            eval_model=EXPLAIN_MODEL,
+            max_tokens=RECALL_MAX_TOKENS,
+        )
+    except RecallConfigError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    except RecallEmptyTranscriptError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RecallAuthError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except RecallCreditsError as exc:
+        raise HTTPException(status_code=402, detail=str(exc)) from exc
+    except RecallRateLimitError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    except (RecallValidationError, RecallUpstreamError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    return RecallResponse(
+        transcript=result.transcript,
+        summary=result.summary,
+        got_right=result.got_right,
+        missed_points=result.missed_points,
+        language=result.language,
+        stt_model=result.stt_model,
+        eval_model=result.eval_model,
     )
