@@ -7,11 +7,24 @@ const ALLOWED_TYPES = new Set(["image/jpeg", "image/png"]);
 const MAX_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 const EMPTY_PAGE_MESSAGE = "Couldn't read this page. Try a clearer photo.";
 
+type ExplainLanguage = "kn" | "hi";
+
 interface ParseResponse {
   text: string;
   job_id: string;
   status: string;
 }
+
+interface ExplainResponse {
+  explanation: string;
+  language: ExplainLanguage;
+  model: string;
+}
+
+const LANGUAGE_LABELS: Record<ExplainLanguage, string> = {
+  kn: "Kannada (ಕನ್ನಡ)",
+  hi: "Hindi (हिन्दी)",
+};
 
 export default function HomePage() {
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -22,6 +35,12 @@ export default function HomePage() {
   const [isLoading, setIsLoading] = useState(false);
   const [extractedText, setExtractedText] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [language, setLanguage] = useState<ExplainLanguage>("kn");
+  const [isExplaining, setIsExplaining] = useState(false);
+  const [explanation, setExplanation] = useState<string | null>(null);
+  const [explanationLanguage, setExplanationLanguage] =
+    useState<ExplainLanguage | null>(null);
+  const [explainError, setExplainError] = useState<string | null>(null);
 
   useEffect(() => {
     return () => {
@@ -39,6 +58,9 @@ export default function HomePage() {
     setPreviewUrl(null);
     setExtractedText(null);
     setErrorMessage(null);
+    setExplanation(null);
+    setExplanationLanguage(null);
+    setExplainError(null);
     if (cameraInputRef.current) cameraInputRef.current.value = "";
     if (fileInputRef.current) fileInputRef.current.value = "";
   }
@@ -50,6 +72,9 @@ export default function HomePage() {
 
     setExtractedText(null);
     setErrorMessage(null);
+    setExplanation(null);
+    setExplanationLanguage(null);
+    setExplainError(null);
 
     if (!ALLOWED_TYPES.has(file.type)) {
       setErrorMessage("Please choose a JPG or PNG image.");
@@ -82,6 +107,9 @@ export default function HomePage() {
     setIsLoading(true);
     setExtractedText(null);
     setErrorMessage(null);
+    setExplanation(null);
+    setExplanationLanguage(null);
+    setExplainError(null);
 
     try {
       const formData = new FormData();
@@ -119,6 +147,62 @@ export default function HomePage() {
       );
     } finally {
       setIsLoading(false);
+    }
+  }
+
+  async function handleExplainPage() {
+    if (!extractedText) return;
+
+    if (!API_URL) {
+      setExplainError(
+        "API URL is missing. Set NEXT_PUBLIC_API_URL in web/.env.local and restart."
+      );
+      return;
+    }
+
+    setIsExplaining(true);
+    setExplanation(null);
+    setExplanationLanguage(null);
+    setExplainError(null);
+
+    try {
+      const response = await fetch(`${API_URL}/explain`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: extractedText,
+          language,
+        }),
+      });
+
+      let payload: Partial<ExplainResponse> & { detail?: string } = {};
+      try {
+        payload = await response.json();
+      } catch {
+        payload = {};
+      }
+
+      if (!response.ok) {
+        setExplainError(
+          payload.detail || "Something went wrong while explaining this page."
+        );
+        return;
+      }
+
+      const text = (payload.explanation ?? "").trim();
+      if (!text) {
+        setExplainError("The explanation came back empty. Please try again.");
+        return;
+      }
+
+      setExplanation(text);
+      setExplanationLanguage(payload.language ?? language);
+    } catch {
+      setExplainError(
+        "Could not reach the ReadBuddy API. Make sure the backend is running."
+      );
+    } finally {
+      setIsExplaining(false);
     }
   }
 
@@ -227,23 +311,104 @@ export default function HomePage() {
       )}
 
       {extractedText && (
-        <section className="mt-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-          <div className="mb-3 flex items-center justify-between">
+        <>
+          <section className="mt-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-900">
+                Extracted text
+              </h2>
+              <button
+                type="button"
+                onClick={resetAll}
+                className="text-xs font-semibold text-indigo-600 hover:text-indigo-500"
+              >
+                Scan another page
+              </button>
+            </div>
+            <div className="max-h-[55vh] overflow-y-auto whitespace-pre-wrap break-words rounded-xl bg-slate-50 p-3.5 text-sm leading-relaxed text-slate-800">
+              {extractedText}
+            </div>
+          </section>
+
+          <section className="mt-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <h2 className="text-sm font-semibold text-slate-900">
-              Extracted text
+              Explain this page
             </h2>
-            <button
-              type="button"
-              onClick={resetAll}
-              className="text-xs font-semibold text-indigo-600 hover:text-indigo-500"
+            <p className="mt-1 text-xs text-slate-600">
+              Choose a language for a simple explanation based only on this page.
+            </p>
+
+            <div
+              role="radiogroup"
+              aria-label="Explanation language"
+              className="mt-3 grid grid-cols-2 gap-2"
             >
-              Scan another page
-            </button>
-          </div>
-          <div className="max-h-[55vh] overflow-y-auto whitespace-pre-wrap break-words rounded-xl bg-slate-50 p-3.5 text-sm leading-relaxed text-slate-800">
-            {extractedText}
-          </div>
-        </section>
+              {(["kn", "hi"] as ExplainLanguage[]).map((code) => {
+                const active = language === code;
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    disabled={isExplaining}
+                    onClick={() => {
+                      setLanguage(code);
+                      setExplainError(null);
+                    }}
+                    className={`rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${
+                      active
+                        ? "border-indigo-600 bg-indigo-50 text-indigo-700"
+                        : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                    } disabled:cursor-not-allowed disabled:opacity-60`}
+                  >
+                    {LANGUAGE_LABELS[code]}
+                  </button>
+                );
+              })}
+            </div>
+
+            {isExplaining ? (
+              <div
+                role="status"
+                aria-live="polite"
+                className="mt-3 flex items-center justify-center gap-3 rounded-xl bg-slate-50 px-4 py-3.5 text-sm font-medium text-slate-700"
+              >
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-indigo-600" />
+                <span>Explaining in {LANGUAGE_LABELS[language]}…</span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={handleExplainPage}
+                className="mt-3 w-full rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 active:scale-[0.99]"
+              >
+                Explain this page
+              </button>
+            )}
+
+            {explainError && (
+              <div
+                role="alert"
+                className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+              >
+                <p className="font-semibold">Unable to explain page</p>
+                <p className="mt-1">{explainError}</p>
+              </div>
+            )}
+
+            {explanation && explanationLanguage && (
+              <div className="mt-4 rounded-xl border border-indigo-100 bg-indigo-50/50 p-3.5">
+                <p className="mb-1.5 text-xs font-semibold text-indigo-700">
+                  Explanation ({LANGUAGE_LABELS[explanationLanguage]})
+                </p>
+                <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-800">
+                  {explanation}
+                </p>
+              </div>
+            )}
+          </section>
+        </>
       )}
     </main>
   );

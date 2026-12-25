@@ -25,3 +25,7 @@ DOC_AI_POLL_INTERVAL_SECONDS: float = float(
     os.getenv("DOC_AI_POLL_INTERVAL_SECONDS", "2")
 )
 DOC_AI_TIMEOUT_SECONDS: float = float(os.getenv("DOC_AI_TIMEOUT_SECONDS", "90"))
+
+EXPLAIN_MODEL: str = os.getenv("EXPLAIN_MODEL", "sarvam-105b").strip() or "sarvam-105b"
+MAX_EXPLAIN_CHARS: int = int(os.getenv("MAX_EXPLAIN_CHARS", "20000"))
+EXPLAIN_MAX_TOKENS: int = int(os.getenv("EXPLAIN_MAX_TOKENS", "1024"))

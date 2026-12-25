@@ -1,14 +1,19 @@
 from pathlib import Path
 
+from typing import Literal
+
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from config import (
     DOC_AI_LANGUAGE,
     DOC_AI_POLL_INTERVAL_SECONDS,
     DOC_AI_TIMEOUT_SECONDS,
+    EXPLAIN_MAX_TOKENS,
+    EXPLAIN_MODEL,
+    MAX_EXPLAIN_CHARS,
     MAX_UPLOAD_BYTES,
     MAX_UPLOAD_MB,
     get_allowed_origins,
@@ -23,6 +28,16 @@ from sarvam_doc_ai import (
     DocAITimeoutError,
     DocAIUpstreamError,
     parse_page_image,
+)
+from sarvam_explain import (
+    ExplainAuthError,
+    ExplainConfigError,
+    ExplainCreditsError,
+    ExplainEmptyError,
+    ExplainRateLimitError,
+    ExplainTruncatedError,
+    ExplainUpstreamError,
+    explain_page_text,
 )
 
 ALLOWED_CONTENT_TYPES = {
@@ -47,6 +62,17 @@ class PageParseResponse(BaseModel):
     text: str
     job_id: str
     status: str
+
+
+class ExplainRequest(BaseModel):
+    text: str = Field(..., min_length=1)
+    language: Literal["kn", "hi"]
+
+
+class ExplainResponse(BaseModel):
+    explanation: str
+    language: Literal["kn", "hi"]
+    model: str
 
 
 def _validate_file_type(file: UploadFile) -> tuple[str, str]:
@@ -129,4 +155,42 @@ async def create_page(file: UploadFile = File(...)) -> PageParseResponse:
         text=result.text,
         job_id=result.job_id,
         status=result.status,
+    )
+
+
+@app.post("/explain", response_model=ExplainResponse)
+async def explain_page(body: ExplainRequest) -> ExplainResponse:
+    page_text = body.text.strip()
+    if not page_text:
+        raise HTTPException(status_code=400, detail="Page text cannot be empty.")
+    if len(page_text) > MAX_EXPLAIN_CHARS:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Page text is too long to explain (max {MAX_EXPLAIN_CHARS:,} characters).",
+        )
+
+    try:
+        result = await run_in_threadpool(
+            explain_page_text,
+            api_key=get_sarvam_api_key(),
+            page_text=page_text,
+            language=body.language,
+            model=EXPLAIN_MODEL,
+            max_tokens=EXPLAIN_MAX_TOKENS,
+        )
+    except ExplainConfigError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    except ExplainAuthError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except ExplainCreditsError as exc:
+        raise HTTPException(status_code=402, detail=str(exc)) from exc
+    except ExplainRateLimitError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    except (ExplainEmptyError, ExplainTruncatedError, ExplainUpstreamError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    return ExplainResponse(
+        explanation=result.explanation,
+        language=result.language,
+        model=result.model,
     )
