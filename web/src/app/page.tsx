@@ -21,6 +21,20 @@ interface ExplainResponse {
   model: string;
 }
 
+interface QuizQuestion {
+  question: string;
+  options: string[];
+  correct_index: number;
+  reason: string;
+  source_sentence: string;
+}
+
+interface QuizResponse {
+  questions: QuizQuestion[];
+  language: ExplainLanguage;
+  model: string;
+}
+
 const LANGUAGE_LABELS: Record<ExplainLanguage, string> = {
   kn: "Kannada (ಕನ್ನಡ)",
   hi: "Hindi (हिन्दी)",
@@ -50,6 +64,16 @@ export default function HomePage() {
   const audioAbortRef = useRef<AbortController | null>(null);
   const audioUrlRef = useRef<string | null>(null);
 
+  const [isQuizLoading, setIsQuizLoading] = useState(false);
+  const [quizError, setQuizError] = useState<string | null>(null);
+  const [quizQuestions, setQuizQuestions] = useState<QuizQuestion[] | null>(null);
+  const [quizLanguage, setQuizLanguage] = useState<ExplainLanguage | null>(null);
+  const [quizIndex, setQuizIndex] = useState(0);
+  const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
+  const [showQuizScore, setShowQuizScore] = useState(false);
+  const quizRequestSeqRef = useRef(0);
+  const quizAbortRef = useRef<AbortController | null>(null);
+
   useEffect(() => {
     audioUrlRef.current = audioUrl;
   }, [audioUrl]);
@@ -65,11 +89,25 @@ export default function HomePage() {
   useEffect(() => {
     return () => {
       audioAbortRef.current?.abort();
+      quizAbortRef.current?.abort();
       if (audioUrlRef.current) {
         URL.revokeObjectURL(audioUrlRef.current);
       }
     };
   }, []);
+
+  function clearQuiz() {
+    quizRequestSeqRef.current += 1;
+    quizAbortRef.current?.abort();
+    quizAbortRef.current = null;
+    setIsQuizLoading(false);
+    setQuizError(null);
+    setQuizQuestions(null);
+    setQuizLanguage(null);
+    setQuizIndex(0);
+    setSelectedAnswers({});
+    setShowQuizScore(false);
+  }
 
   function clearAudio() {
     audioRequestSeqRef.current += 1;
@@ -97,6 +135,7 @@ export default function HomePage() {
     setExplanationLanguage(null);
     setExplainError(null);
     clearAudio();
+    clearQuiz();
     if (cameraInputRef.current) cameraInputRef.current.value = "";
     if (fileInputRef.current) fileInputRef.current.value = "";
   }
@@ -112,6 +151,7 @@ export default function HomePage() {
     setExplanationLanguage(null);
     setExplainError(null);
     clearAudio();
+    clearQuiz();
 
     if (!ALLOWED_TYPES.has(file.type)) {
       setErrorMessage("Please choose a JPG or PNG image.");
@@ -148,6 +188,7 @@ export default function HomePage() {
     setExplanationLanguage(null);
     setExplainError(null);
     clearAudio();
+    clearQuiz();
 
     try {
       const formData = new FormData();
@@ -332,6 +373,96 @@ export default function HomePage() {
     }
   }
 
+  async function handleGenerateQuiz() {
+    if (!extractedText) return;
+
+    if (!API_URL) {
+      setQuizError(
+        "API URL is missing. Set NEXT_PUBLIC_API_URL in web/.env.local and restart."
+      );
+      return;
+    }
+
+    quizAbortRef.current?.abort();
+    const controller = new AbortController();
+    quizAbortRef.current = controller;
+    const requestId = quizRequestSeqRef.current + 1;
+    quizRequestSeqRef.current = requestId;
+
+    setIsQuizLoading(true);
+    setQuizError(null);
+    setQuizQuestions(null);
+    setQuizLanguage(null);
+    setQuizIndex(0);
+    setSelectedAnswers({});
+    setShowQuizScore(false);
+
+    try {
+      const response = await fetch(`${API_URL}/quiz`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: extractedText,
+          language,
+        }),
+        signal: controller.signal,
+      });
+
+      if (quizRequestSeqRef.current !== requestId) {
+        return;
+      }
+
+      let payload: Partial<QuizResponse> & { detail?: string } = {};
+      try {
+        payload = await response.json();
+      } catch {
+        payload = {};
+      }
+
+      if (quizRequestSeqRef.current !== requestId) {
+        return;
+      }
+
+      if (!response.ok) {
+        setQuizError(
+          payload.detail || "Something went wrong while creating the quiz."
+        );
+        return;
+      }
+
+      if (!Array.isArray(payload.questions) || payload.questions.length === 0) {
+        setQuizError("Could not build a quiz for this page. Please try again.");
+        return;
+      }
+
+      setQuizQuestions(payload.questions);
+      setQuizLanguage(payload.language ?? language);
+      setQuizIndex(0);
+      setSelectedAnswers({});
+      setShowQuizScore(false);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return;
+      }
+      if (quizRequestSeqRef.current !== requestId) {
+        return;
+      }
+      setQuizError(
+        "Could not reach the ReadBuddy API. Make sure the backend is running."
+      );
+    } finally {
+      if (quizRequestSeqRef.current === requestId) {
+        setIsQuizLoading(false);
+      }
+    }
+  }
+
+  function handleTryAgainQuiz() {
+    setQuizIndex(0);
+    setSelectedAnswers({});
+    setShowQuizScore(false);
+  }
+
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-md flex-col px-4 py-8 sm:max-w-lg sm:py-12">
       <header className="mb-6">
@@ -481,6 +612,7 @@ export default function HomePage() {
                     onClick={() => {
                       if (code !== language) {
                         clearAudio();
+                        clearQuiz();
                       }
                       setLanguage(code);
                       setExplainError(null);
@@ -587,6 +719,185 @@ export default function HomePage() {
                 )}
               </div>
             )}
+          </section>
+
+          <section className="mt-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">
+                  Quick quiz
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  3 comprehension questions in {LANGUAGE_LABELS[language]}.
+                </p>
+              </div>
+              {quizQuestions && !isQuizLoading && (
+                <button
+                  type="button"
+                  onClick={handleGenerateQuiz}
+                  className="text-xs font-semibold text-indigo-600 hover:text-indigo-500"
+                >
+                  New quiz
+                </button>
+              )}
+            </div>
+
+            {!quizQuestions && !isQuizLoading && (
+              <button
+                type="button"
+                onClick={handleGenerateQuiz}
+                className="mt-3 w-full rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-500 active:scale-[0.99]"
+              >
+                Start 3-question quiz
+              </button>
+            )}
+
+            {isQuizLoading && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="mt-3 flex items-center justify-center gap-3 rounded-xl bg-slate-50 px-4 py-4 text-sm font-medium text-slate-700"
+              >
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-indigo-600" />
+                <span>Building quiz in {LANGUAGE_LABELS[language]}…</span>
+              </div>
+            )}
+
+            {quizError && (
+              <div
+                role="alert"
+                className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+              >
+                <p className="font-semibold">Unable to create quiz</p>
+                <p className="mt-1">{quizError}</p>
+              </div>
+            )}
+
+            {quizQuestions &&
+              quizLanguage &&
+              !isQuizLoading &&
+              (() => {
+                const total = quizQuestions.length;
+                const score = quizQuestions.reduce(
+                  (sum, q, idx) =>
+                    selectedAnswers[idx] === q.correct_index ? sum + 1 : sum,
+                  0
+                );
+
+                if (showQuizScore) {
+                  return (
+                    <div className="mt-4 rounded-xl border border-indigo-100 bg-indigo-50/50 p-4 text-center">
+                      <p className="text-xs font-semibold tracking-wider text-indigo-700 uppercase">
+                        Final Score ({LANGUAGE_LABELS[quizLanguage]})
+                      </p>
+                      <p className="mt-1 text-3xl font-bold text-slate-900">
+                        {score} / {total}
+                      </p>
+                      <div className="mt-4 flex gap-3">
+                        <button
+                          type="button"
+                          onClick={handleTryAgainQuiz}
+                          className="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 transition hover:bg-slate-50"
+                        >
+                          Try again
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleGenerateQuiz}
+                          className="flex-1 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800"
+                        >
+                          New quiz
+                        </button>
+                      </div>
+                    </div>
+                  );
+                }
+
+                const currentQ = quizQuestions[quizIndex];
+                const chosen = selectedAnswers[quizIndex];
+                const answered = chosen !== undefined;
+                const isCorrect = answered && chosen === currentQ.correct_index;
+
+                return (
+                  <div className="mt-4">
+                    <p className="text-xs font-semibold text-indigo-600">
+                      Question {quizIndex + 1} of {total}
+                    </p>
+                    <p className="mt-1.5 text-sm font-semibold leading-relaxed text-slate-900">
+                      {currentQ.question}
+                    </p>
+
+                    <div className="mt-3 flex flex-col gap-2">
+                      {currentQ.options.map((option, optIdx) => {
+                        let styleClass =
+                          "border-slate-300 bg-white text-slate-800 hover:bg-slate-50";
+                        if (answered) {
+                          if (optIdx === currentQ.correct_index) {
+                            styleClass =
+                              "border-emerald-500 bg-emerald-50 text-emerald-900";
+                          } else if (optIdx === chosen) {
+                            styleClass =
+                              "border-red-400 bg-red-50 text-red-900";
+                          } else {
+                            styleClass =
+                              "border-slate-200 bg-slate-50 text-slate-500";
+                          }
+                        }
+
+                        return (
+                          <button
+                            key={`${quizIndex}-${optIdx}`}
+                            type="button"
+                            disabled={answered}
+                            onClick={() =>
+                              setSelectedAnswers((prev) => ({
+                                ...prev,
+                                [quizIndex]: optIdx,
+                              }))
+                            }
+                            className={`w-full rounded-xl border px-3.5 py-2.5 text-left text-sm leading-snug transition disabled:cursor-default ${styleClass}`}
+                          >
+                            {option}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {answered && (
+                      <div
+                        className={`mt-3 rounded-xl border p-3 text-sm ${
+                          isCorrect
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                            : "border-red-200 bg-red-50 text-red-900"
+                        }`}
+                      >
+                        <p className="font-semibold">
+                          {isCorrect ? "Correct!" : "Not quite."}
+                        </p>
+                        <p className="mt-1 text-slate-800">{currentQ.reason}</p>
+                        <p className="mt-2 border-l-2 border-slate-400 pl-2.5 text-xs italic text-slate-700">
+                          &ldquo;{currentQ.source_sentence}&rdquo;
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (quizIndex + 1 < total) {
+                              setQuizIndex((idx) => idx + 1);
+                            } else {
+                              setShowQuizScore(true);
+                            }
+                          }}
+                          className="mt-3 w-full rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800"
+                        >
+                          {quizIndex + 1 < total
+                            ? "Next question"
+                            : "See score"}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
           </section>
         </>
       )}

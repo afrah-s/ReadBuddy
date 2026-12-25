@@ -17,6 +17,7 @@ from config import (
     MAX_EXPLAIN_CHARS,
     MAX_UPLOAD_BYTES,
     MAX_UPLOAD_MB,
+    QUIZ_MAX_TOKENS,
     TTS_MAX_CHARS_PER_CHUNK,
     TTS_MAX_TOTAL_CHARS,
     TTS_MODEL,
@@ -46,6 +47,16 @@ from sarvam_explain import (
     ExplainTruncatedError,
     ExplainUpstreamError,
     explain_page_text,
+)
+from sarvam_quiz import (
+    QuizAuthError,
+    QuizConfigError,
+    QuizCreditsError,
+    QuizQuestionModel,
+    QuizRateLimitError,
+    QuizUpstreamError,
+    QuizValidationError,
+    generate_quiz,
 )
 from sarvam_tts import (
     TTSAuthError,
@@ -95,6 +106,17 @@ class ExplainResponse(BaseModel):
 class SpeakRequest(BaseModel):
     text: str = Field(..., min_length=1)
     language: Literal["kn", "hi"]
+
+
+class QuizRequest(BaseModel):
+    text: str = Field(..., min_length=1)
+    language: Literal["kn", "hi"]
+
+
+class QuizResponse(BaseModel):
+    questions: list[QuizQuestionModel]
+    language: Literal["kn", "hi"]
+    model: str
 
 
 def _validate_file_type(file: UploadFile) -> tuple[str, str]:
@@ -255,3 +277,41 @@ async def speak_text(body: SpeakRequest) -> Response:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     return Response(content=audio_bytes, media_type="audio/wav")
+
+
+@app.post("/quiz", response_model=QuizResponse)
+async def create_quiz(body: QuizRequest) -> QuizResponse:
+    page_text = body.text.strip()
+    if not page_text:
+        raise HTTPException(status_code=400, detail="Page text cannot be empty.")
+    if len(page_text) > MAX_EXPLAIN_CHARS:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Page text is too long to generate a quiz (max {MAX_EXPLAIN_CHARS:,} characters).",
+        )
+
+    try:
+        result = await run_in_threadpool(
+            generate_quiz,
+            api_key=get_sarvam_api_key(),
+            page_text=page_text,
+            language=body.language,
+            model=EXPLAIN_MODEL,
+            max_tokens=QUIZ_MAX_TOKENS,
+        )
+    except QuizConfigError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    except QuizAuthError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except QuizCreditsError as exc:
+        raise HTTPException(status_code=402, detail=str(exc)) from exc
+    except QuizRateLimitError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    except (QuizValidationError, QuizUpstreamError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    return QuizResponse(
+        questions=result.questions,
+        language=result.language,
+        model=result.model,
+    )

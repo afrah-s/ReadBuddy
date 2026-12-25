@@ -29,6 +29,7 @@ DOC_AI_TIMEOUT_SECONDS: float = float(os.getenv("DOC_AI_TIMEOUT_SECONDS", "90"))
 EXPLAIN_MODEL: str = os.getenv("EXPLAIN_MODEL", "sarvam-105b").strip() or "sarvam-105b"
 MAX_EXPLAIN_CHARS: int = int(os.getenv("MAX_EXPLAIN_CHARS", "20000"))
 EXPLAIN_MAX_TOKENS: int = int(os.getenv("EXPLAIN_MAX_TOKENS", "1024"))
+QUIZ_MAX_TOKENS: int = int(os.getenv("QUIZ_MAX_TOKENS", "2048"))
 
 TTS_MODEL: str = os.getenv("TTS_MODEL", "bulbul:v4-flash").strip() or "bulbul:v4-flash"
 TTS_MAX_CHARS_PER_CHUNK: int = int(os.getenv("TTS_MAX_CHARS_PER_CHUNK", "2500"))
