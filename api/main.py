@@ -4,6 +4,7 @@ from typing import Literal
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
@@ -16,6 +17,13 @@ from config import (
     MAX_EXPLAIN_CHARS,
     MAX_UPLOAD_BYTES,
     MAX_UPLOAD_MB,
+    TTS_MAX_CHARS_PER_CHUNK,
+    TTS_MAX_TOTAL_CHARS,
+    TTS_MODEL,
+    TTS_PACE,
+    TTS_SAMPLE_RATE,
+    TTS_SPEAKER_HI,
+    TTS_SPEAKER_KN,
     get_allowed_origins,
     get_sarvam_api_key,
 )
@@ -38,6 +46,15 @@ from sarvam_explain import (
     ExplainTruncatedError,
     ExplainUpstreamError,
     explain_page_text,
+)
+from sarvam_tts import (
+    TTSAuthError,
+    TTSConfigError,
+    TTSCreditsError,
+    TTSEmptyAudioError,
+    TTSRateLimitError,
+    TTSUpstreamError,
+    synthesize_speech,
 )
 
 ALLOWED_CONTENT_TYPES = {
@@ -73,6 +90,11 @@ class ExplainResponse(BaseModel):
     explanation: str
     language: Literal["kn", "hi"]
     model: str
+
+
+class SpeakRequest(BaseModel):
+    text: str = Field(..., min_length=1)
+    language: Literal["kn", "hi"]
 
 
 def _validate_file_type(file: UploadFile) -> tuple[str, str]:
@@ -194,3 +216,42 @@ async def explain_page(body: ExplainRequest) -> ExplainResponse:
         language=result.language,
         model=result.model,
     )
+
+
+@app.post("/speak")
+async def speak_text(body: SpeakRequest) -> Response:
+    text = body.text.strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Text to speak cannot be empty.")
+    if len(text) > TTS_MAX_TOTAL_CHARS:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Text is too long to read aloud (max {TTS_MAX_TOTAL_CHARS:,} characters).",
+        )
+
+    speaker = TTS_SPEAKER_KN if body.language == "kn" else TTS_SPEAKER_HI
+
+    try:
+        audio_bytes = await run_in_threadpool(
+            synthesize_speech,
+            api_key=get_sarvam_api_key(),
+            text=text,
+            language=body.language,
+            speaker=speaker,
+            model=TTS_MODEL,
+            sample_rate=TTS_SAMPLE_RATE,
+            pace=TTS_PACE,
+            max_chars_per_chunk=TTS_MAX_CHARS_PER_CHUNK,
+        )
+    except TTSConfigError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    except TTSAuthError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except TTSCreditsError as exc:
+        raise HTTPException(status_code=402, detail=str(exc)) from exc
+    except TTSRateLimitError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    except (TTSEmptyAudioError, TTSUpstreamError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    return Response(content=audio_bytes, media_type="audio/wav")

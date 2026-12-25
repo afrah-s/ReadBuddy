@@ -42,6 +42,18 @@ export default function HomePage() {
     useState<ExplainLanguage | null>(null);
   const [explainError, setExplainError] = useState<string | null>(null);
 
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [audioCacheKey, setAudioCacheKey] = useState<string | null>(null);
+  const [speakError, setSpeakError] = useState<string | null>(null);
+  const audioRequestSeqRef = useRef(0);
+  const audioAbortRef = useRef<AbortController | null>(null);
+  const audioUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    audioUrlRef.current = audioUrl;
+  }, [audioUrl]);
+
   useEffect(() => {
     return () => {
       if (previewUrl) {
@@ -49,6 +61,29 @@ export default function HomePage() {
       }
     };
   }, [previewUrl]);
+
+  useEffect(() => {
+    return () => {
+      audioAbortRef.current?.abort();
+      if (audioUrlRef.current) {
+        URL.revokeObjectURL(audioUrlRef.current);
+      }
+    };
+  }, []);
+
+  function clearAudio() {
+    audioRequestSeqRef.current += 1;
+    audioAbortRef.current?.abort();
+    audioAbortRef.current = null;
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+    }
+    setAudioUrl(null);
+    setAudioCacheKey(null);
+    setSpeakError(null);
+    setIsSpeaking(false);
+  }
 
   function resetAll() {
     if (previewUrl) {
@@ -61,6 +96,7 @@ export default function HomePage() {
     setExplanation(null);
     setExplanationLanguage(null);
     setExplainError(null);
+    clearAudio();
     if (cameraInputRef.current) cameraInputRef.current.value = "";
     if (fileInputRef.current) fileInputRef.current.value = "";
   }
@@ -75,6 +111,7 @@ export default function HomePage() {
     setExplanation(null);
     setExplanationLanguage(null);
     setExplainError(null);
+    clearAudio();
 
     if (!ALLOWED_TYPES.has(file.type)) {
       setErrorMessage("Please choose a JPG or PNG image.");
@@ -110,6 +147,7 @@ export default function HomePage() {
     setExplanation(null);
     setExplanationLanguage(null);
     setExplainError(null);
+    clearAudio();
 
     try {
       const formData = new FormData();
@@ -164,6 +202,7 @@ export default function HomePage() {
     setExplanation(null);
     setExplanationLanguage(null);
     setExplainError(null);
+    clearAudio();
 
     try {
       const response = await fetch(`${API_URL}/explain`, {
@@ -203,6 +242,93 @@ export default function HomePage() {
       );
     } finally {
       setIsExplaining(false);
+    }
+  }
+
+  async function handleListen() {
+    if (!explanation || !explanationLanguage) return;
+
+    const currentKey = `${explanationLanguage}::${explanation}`;
+    if (audioUrl && audioCacheKey === currentKey) {
+      return;
+    }
+
+    if (!API_URL) {
+      setSpeakError(
+        "API URL is missing. Set NEXT_PUBLIC_API_URL in web/.env.local and restart."
+      );
+      return;
+    }
+
+    audioAbortRef.current?.abort();
+    const controller = new AbortController();
+    audioAbortRef.current = controller;
+    const requestId = audioRequestSeqRef.current + 1;
+    audioRequestSeqRef.current = requestId;
+
+    setIsSpeaking(true);
+    setSpeakError(null);
+
+    try {
+      const response = await fetch(`${API_URL}/speak`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: explanation,
+          language: explanationLanguage,
+        }),
+        signal: controller.signal,
+      });
+
+      if (audioRequestSeqRef.current !== requestId) {
+        return;
+      }
+
+      if (!response.ok) {
+        let detail = "Something went wrong while generating audio.";
+        try {
+          const payload = (await response.json()) as { detail?: string };
+          if (payload.detail) detail = payload.detail;
+        } catch {
+          // ignore JSON parse failure
+        }
+        if (audioRequestSeqRef.current !== requestId) {
+          return;
+        }
+        setSpeakError(detail);
+        return;
+      }
+
+      const blob = await response.blob();
+      if (audioRequestSeqRef.current !== requestId) {
+        return;
+      }
+      if (blob.size === 0) {
+        setSpeakError("Generated audio was empty. Please try again.");
+        return;
+      }
+
+      if (audioUrlRef.current) {
+        URL.revokeObjectURL(audioUrlRef.current);
+      }
+      const nextUrl = URL.createObjectURL(blob);
+      audioUrlRef.current = nextUrl;
+      setAudioUrl(nextUrl);
+      setAudioCacheKey(currentKey);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return;
+      }
+      if (audioRequestSeqRef.current !== requestId) {
+        return;
+      }
+      setSpeakError(
+        "Could not reach the ReadBuddy API. Make sure the backend is running."
+      );
+    } finally {
+      if (audioRequestSeqRef.current === requestId) {
+        setIsSpeaking(false);
+      }
     }
   }
 
@@ -353,6 +479,9 @@ export default function HomePage() {
                     aria-checked={active}
                     disabled={isExplaining}
                     onClick={() => {
+                      if (code !== language) {
+                        clearAudio();
+                      }
                       setLanguage(code);
                       setExplainError(null);
                     }}
@@ -399,12 +528,63 @@ export default function HomePage() {
 
             {explanation && explanationLanguage && (
               <div className="mt-4 rounded-xl border border-indigo-100 bg-indigo-50/50 p-3.5">
-                <p className="mb-1.5 text-xs font-semibold text-indigo-700">
-                  Explanation ({LANGUAGE_LABELS[explanationLanguage]})
-                </p>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-indigo-700">
+                    Explanation ({LANGUAGE_LABELS[explanationLanguage]})
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleListen}
+                    disabled={isSpeaking}
+                    className="rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {isSpeaking
+                      ? "Generating audio…"
+                      : audioUrl &&
+                          audioCacheKey ===
+                            `${explanationLanguage}::${explanation}`
+                        ? "Audio ready"
+                        : "Listen"}
+                  </button>
+                </div>
                 <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-800">
                   {explanation}
                 </p>
+
+                {isSpeaking && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="mt-3 flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-xs font-medium text-slate-700"
+                  >
+                    <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-300 border-t-indigo-600" />
+                    <span>Creating audio in {LANGUAGE_LABELS[explanationLanguage]}…</span>
+                  </div>
+                )}
+
+                {speakError && (
+                  <div
+                    role="alert"
+                    className="mt-3 rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-800"
+                  >
+                    <p className="font-semibold">Unable to generate audio</p>
+                    <p className="mt-0.5">{speakError}</p>
+                  </div>
+                )}
+
+                {audioUrl && (
+                  <div className="mt-3">
+                    <audio
+                      key={audioUrl}
+                      controls
+                      preload="metadata"
+                      src={audioUrl}
+                      className="w-full"
+                    >
+                      Your browser does not support the audio element.
+                    </audio>
+                  </div>
+                )}
               </div>
             )}
           </section>
