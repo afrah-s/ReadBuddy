@@ -2,7 +2,7 @@ from pathlib import Path
 
 from typing import Literal
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
@@ -18,6 +18,17 @@ from config import (
     MAX_UPLOAD_BYTES,
     MAX_UPLOAD_MB,
     QUIZ_MAX_TOKENS,
+    RATE_LIMIT_EXPLAIN_GLOBAL,
+    RATE_LIMIT_EXPLAIN_PER_IP,
+    RATE_LIMIT_PAGES_GLOBAL,
+    RATE_LIMIT_PAGES_PER_IP,
+    RATE_LIMIT_QUIZ_GLOBAL,
+    RATE_LIMIT_QUIZ_PER_IP,
+    RATE_LIMIT_SPEAK_GLOBAL,
+    RATE_LIMIT_SPEAK_PER_IP,
+    RATE_LIMIT_WINDOW_SECONDS,
+    TRUSTED_PROXY_HOPS,
+    TRUST_PROXY_HEADERS,
     TTS_MAX_CHARS_PER_CHUNK,
     TTS_MAX_TOTAL_CHARS,
     TTS_MODEL,
@@ -28,6 +39,7 @@ from config import (
     get_allowed_origins,
     get_sarvam_api_key,
 )
+from rate_limit import SlidingWindowRateLimiter, make_rate_limit_dependency
 from sarvam_doc_ai import (
     DocAIAuthError,
     DocAIConfigError,
@@ -83,6 +95,42 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
+    expose_headers=["Retry-After"],
+)
+
+_rate_limiter = SlidingWindowRateLimiter(window_seconds=RATE_LIMIT_WINDOW_SECONDS)
+
+_limit_pages = make_rate_limit_dependency(
+    limiter=_rate_limiter,
+    endpoint="/pages",
+    per_ip_limit=RATE_LIMIT_PAGES_PER_IP,
+    global_limit=RATE_LIMIT_PAGES_GLOBAL,
+    trust_proxy_headers=TRUST_PROXY_HEADERS,
+    trusted_proxy_hops=TRUSTED_PROXY_HOPS,
+)
+_limit_explain = make_rate_limit_dependency(
+    limiter=_rate_limiter,
+    endpoint="/explain",
+    per_ip_limit=RATE_LIMIT_EXPLAIN_PER_IP,
+    global_limit=RATE_LIMIT_EXPLAIN_GLOBAL,
+    trust_proxy_headers=TRUST_PROXY_HEADERS,
+    trusted_proxy_hops=TRUSTED_PROXY_HOPS,
+)
+_limit_speak = make_rate_limit_dependency(
+    limiter=_rate_limiter,
+    endpoint="/speak",
+    per_ip_limit=RATE_LIMIT_SPEAK_PER_IP,
+    global_limit=RATE_LIMIT_SPEAK_GLOBAL,
+    trust_proxy_headers=TRUST_PROXY_HEADERS,
+    trusted_proxy_hops=TRUSTED_PROXY_HOPS,
+)
+_limit_quiz = make_rate_limit_dependency(
+    limiter=_rate_limiter,
+    endpoint="/quiz",
+    per_ip_limit=RATE_LIMIT_QUIZ_PER_IP,
+    global_limit=RATE_LIMIT_QUIZ_GLOBAL,
+    trust_proxy_headers=TRUST_PROXY_HEADERS,
+    trusted_proxy_hops=TRUSTED_PROXY_HOPS,
 )
 
 
@@ -166,7 +214,11 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.post("/pages", response_model=PageParseResponse)
+@app.post(
+    "/pages",
+    response_model=PageParseResponse,
+    dependencies=[Depends(_limit_pages)],
+)
 async def create_page(file: UploadFile = File(...)) -> PageParseResponse:
     filename, content_type = _validate_file_type(file)
     file_bytes = await _read_bounded(file, MAX_UPLOAD_BYTES)
@@ -202,7 +254,11 @@ async def create_page(file: UploadFile = File(...)) -> PageParseResponse:
     )
 
 
-@app.post("/explain", response_model=ExplainResponse)
+@app.post(
+    "/explain",
+    response_model=ExplainResponse,
+    dependencies=[Depends(_limit_explain)],
+)
 async def explain_page(body: ExplainRequest) -> ExplainResponse:
     page_text = body.text.strip()
     if not page_text:
@@ -240,7 +296,7 @@ async def explain_page(body: ExplainRequest) -> ExplainResponse:
     )
 
 
-@app.post("/speak")
+@app.post("/speak", dependencies=[Depends(_limit_speak)])
 async def speak_text(body: SpeakRequest) -> Response:
     text = body.text.strip()
     if not text:
@@ -279,7 +335,11 @@ async def speak_text(body: SpeakRequest) -> Response:
     return Response(content=audio_bytes, media_type="audio/wav")
 
 
-@app.post("/quiz", response_model=QuizResponse)
+@app.post(
+    "/quiz",
+    response_model=QuizResponse,
+    dependencies=[Depends(_limit_quiz)],
+)
 async def create_quiz(body: QuizRequest) -> QuizResponse:
     page_text = body.text.strip()
     if not page_text:

@@ -207,6 +207,13 @@ export default function HomePage() {
       }
 
       if (!response.ok) {
+        if (response.status === 429) {
+          setErrorMessage(
+            payload.detail ||
+              "Too many requests right now. Please wait a moment and try again."
+          );
+          return;
+        }
         setErrorMessage(
           payload.detail || "Something went wrong while reading this page."
         );
@@ -263,6 +270,13 @@ export default function HomePage() {
       }
 
       if (!response.ok) {
+        if (response.status === 429) {
+          setExplainError(
+            payload.detail ||
+              "Too many requests right now. Please wait a moment and try again."
+          );
+          return;
+        }
         setExplainError(
           payload.detail || "Something went wrong while explaining this page."
         );
@@ -326,7 +340,10 @@ export default function HomePage() {
       }
 
       if (!response.ok) {
-        let detail = "Something went wrong while generating audio.";
+        let detail =
+          response.status === 429
+            ? "Too many requests right now. Please wait a moment and try again."
+            : "Something went wrong while generating audio.";
         try {
           const payload = (await response.json()) as { detail?: string };
           if (payload.detail) detail = payload.detail;
@@ -424,6 +441,13 @@ export default function HomePage() {
       }
 
       if (!response.ok) {
+        if (response.status === 429) {
+          setQuizError(
+            payload.detail ||
+              "Too many requests right now. Please wait a moment and try again."
+          );
+          return;
+        }
         setQuizError(
           payload.detail || "Something went wrong while creating the quiz."
         );

@@ -38,3 +38,24 @@ TTS_SAMPLE_RATE: int = int(os.getenv("TTS_SAMPLE_RATE", "22050"))
 TTS_PACE: float = float(os.getenv("TTS_PACE", "0.92"))
 TTS_SPEAKER_KN: str = os.getenv("TTS_SPEAKER_KN", "suchitra_kn_narration").strip() or "suchitra_kn_narration"
 TTS_SPEAKER_HI: str = os.getenv("TTS_SPEAKER_HI", "shubh_hi_stories_mixed").strip() or "shubh_hi_stories_mixed"
+
+# Proxy & rate limiting
+TRUST_PROXY_HEADERS: bool = os.getenv("TRUST_PROXY_HEADERS", "false").strip().lower() in (
+    "1",
+    "true",
+    "yes",
+)
+TRUSTED_PROXY_HOPS: int = int(os.getenv("TRUSTED_PROXY_HOPS", "1"))
+RATE_LIMIT_WINDOW_SECONDS: int = int(os.getenv("RATE_LIMIT_WINDOW_SECONDS", "60"))
+
+# Per-IP limits per window
+RATE_LIMIT_PAGES_PER_IP: int = int(os.getenv("RATE_LIMIT_PAGES_PER_IP", "10"))
+RATE_LIMIT_EXPLAIN_PER_IP: int = int(os.getenv("RATE_LIMIT_EXPLAIN_PER_IP", "15"))
+RATE_LIMIT_SPEAK_PER_IP: int = int(os.getenv("RATE_LIMIT_SPEAK_PER_IP", "30"))
+RATE_LIMIT_QUIZ_PER_IP: int = int(os.getenv("RATE_LIMIT_QUIZ_PER_IP", "12"))
+
+# Global backstop limits per endpoint across all IPs per window
+RATE_LIMIT_PAGES_GLOBAL: int = int(os.getenv("RATE_LIMIT_PAGES_GLOBAL", "60"))
+RATE_LIMIT_EXPLAIN_GLOBAL: int = int(os.getenv("RATE_LIMIT_EXPLAIN_GLOBAL", "90"))
+RATE_LIMIT_SPEAK_GLOBAL: int = int(os.getenv("RATE_LIMIT_SPEAK_GLOBAL", "180"))
+RATE_LIMIT_QUIZ_GLOBAL: int = int(os.getenv("RATE_LIMIT_QUIZ_GLOBAL", "60"))
