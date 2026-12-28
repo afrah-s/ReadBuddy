@@ -372,27 +372,7 @@ export function LoginLanding({
       <main id="top" className="relative z-10">
         {/* HERO: Centered Editorial Headline + Animated Pipeline Stage */}
         <section className="mx-auto max-w-5xl px-4 pb-16 pt-14 text-center sm:px-6 sm:pt-20">
-          <div className="rb-fade-up inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-[11px] font-semibold tracking-wide backdrop-blur-sm"
-            style={{
-              borderColor: `${accent}35`,
-              backgroundColor: isDark ? "rgba(255,255,255,0.06)" : "rgba(255,255,255,0.75)",
-              color: isDark ? activeMood.accentHex : accent,
-            }}
-          >
-            <span className="relative flex h-2 w-2">
-              <span
-                className="rb-pulse-ring absolute inline-flex h-full w-full rounded-full"
-                style={{ backgroundColor: accent }}
-              />
-              <span
-                className="relative inline-flex h-2 w-2 rounded-full"
-                style={{ backgroundColor: accent }}
-              />
-            </span>
-            Built for Sarvam Year-End Hackathon · Read More Books
-          </div>
-
-          <h1 className="rb-serif mx-auto mt-6 max-w-3xl text-5xl font-normal leading-[1.06] tracking-[-0.025em] sm:text-6xl lg:text-[4.6rem]">
+          <h1 className="rb-serif mx-auto max-w-3xl text-5xl font-normal leading-[1.06] tracking-[-0.025em] sm:text-6xl lg:text-[4.6rem]">
             <span className="block overflow-hidden pb-1">
               <span className="rb-word-in" style={{ animationDelay: "0.06s" }}>
                 Don&apos;t just read pages.
