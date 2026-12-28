@@ -1204,19 +1204,6 @@ export default function HomePage() {
         onSelectMood={handleSelectMood}
         onSelectLanguage={setLanguage}
         onPreviewCue={handlePreviewCue}
-        onQuickOpenBook={(targetMood) => {
-          if (!profile) {
-            const guestProfile = createReaderProfile({
-              name: "Guest Reader",
-              preferredLanguage: language,
-              favoriteMood: targetMood,
-              isGuest: true,
-            });
-            saveReaderProfile(guestProfile);
-            setProfile(guestProfile);
-          }
-          handleLoadSample(targetMood);
-        }}
         onSignIn={handleSignIn}
       />
     );
