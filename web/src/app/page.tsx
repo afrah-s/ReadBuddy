@@ -7,7 +7,6 @@ import {
   CornerFlourish,
 } from "@/components/AtmosphereBackdrop";
 import { BookArtwork, GenreIcon } from "@/components/BookArtwork";
-import { DashboardHome } from "@/components/DashboardHome";
 import { LoginLanding } from "@/components/LoginLanding";
 import { MarkdownPage } from "@/components/MarkdownPage";
 import { AmbientAudioEngine } from "@/lib/ambientAudio";
@@ -227,7 +226,7 @@ export default function HomePage() {
 
   const activeMood = MOODS[mood];
 
-  // Keep engine instance ready & hydrate local reader profile + history
+  // Keep engine instance ready & hydrate local reading history
   useEffect(() => {
     setSessions(loadReadingSessions());
     const storedProfile = loadReaderProfile();
@@ -235,10 +234,8 @@ export default function HomePage() {
       setProfile(storedProfile);
       setMood(storedProfile.favoriteMood);
       setLanguage(storedProfile.preferredLanguage);
-      setView("dashboard");
-    } else {
-      setView("login");
     }
+    setView("dashboard");
     setIsProfileReady(true);
 
     const engine = new AmbientAudioEngine();
@@ -594,26 +591,6 @@ export default function HomePage() {
 
     setSelectedFile(file);
     setPreviewUrl(URL.createObjectURL(file));
-
-    if (view === "login") {
-      if (!profile) {
-        const guestProfile = createReaderProfile({
-          name: "Guest Reader",
-          preferredLanguage: language,
-          favoriteMood: mood,
-          isGuest: true,
-        });
-        saveReaderProfile(guestProfile);
-        setProfile(guestProfile);
-      }
-      setView("dashboard");
-      window.setTimeout(() => {
-        scannerSectionRef.current?.scrollIntoView({
-          behavior: "smooth",
-          block: "center",
-        });
-      }, 120);
-    }
   }
 
   async function handleReadPage() {
@@ -1215,7 +1192,7 @@ export default function HomePage() {
     );
   }
 
-  if (view === "login") {
+  if (view === "dashboard") {
     return (
       <>
         <input
@@ -1241,38 +1218,18 @@ export default function HomePage() {
           stats={dashboardStats}
           sessions={sessions}
           isAmbientPlaying={isAmbientPlaying}
+          previewUrl={previewUrl}
+          isLoadingScan={isLoading}
+          errorMessage={errorMessage}
           onSelectMood={handleSelectMood}
           onSelectLanguage={setLanguage}
           onToggleAmbient={handleToggleAmbient}
-          onQuickOpenBook={(targetMood) => {
-            if (!profile) {
-              const guestProfile = createReaderProfile({
-                name: "Guest Reader",
-                preferredLanguage: language,
-                favoriteMood: targetMood,
-                isGuest: true,
-              });
-              saveReaderProfile(guestProfile);
-              setProfile(guestProfile);
-            }
-            handleLoadSample(targetMood);
-          }}
-          onOpenSession={(session) => {
-            if (!profile) {
-              const guestProfile = createReaderProfile({
-                name: "Guest Reader",
-                preferredLanguage: session.language,
-                favoriteMood: session.mood,
-                isGuest: true,
-              });
-              saveReaderProfile(guestProfile);
-              setProfile(guestProfile);
-            }
-            handleOpenSession(session);
-          }}
+          onQuickOpenBook={(targetMood) => handleLoadSample(targetMood)}
+          onOpenSession={(session) => handleOpenSession(session)}
           onTakePhoto={() => cameraInputRef.current?.click()}
           onChooseFile={() => fileInputRef.current?.click()}
-          onSignIn={handleSignIn}
+          onExtractText={handleReadPage}
+          onClearScan={resetAll}
         />
       </>
     );
@@ -1348,7 +1305,7 @@ export default function HomePage() {
                 onClick={handleBackToDashboard}
                 className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${activeMood.buttonSecondaryClass}`}
               >
-                &larr; Dashboard
+                &larr; Home
               </button>
             )}
             <div
@@ -1419,39 +1376,6 @@ export default function HomePage() {
       </header>
 
       <main className="relative z-10 mx-auto max-w-5xl px-4 pb-28 pt-7 sm:px-6 sm:pt-10">
-        {view === "dashboard" ? (
-          <DashboardHome
-            readerName={profile?.name}
-            mood={mood}
-            stats={dashboardStats}
-            sessions={sessions}
-            isAmbientPlaying={isAmbientPlaying}
-            previewUrl={previewUrl}
-            isLoadingScan={isLoading}
-            errorMessage={errorMessage}
-            suggestedMood={suggestedMood}
-            hasExtractedText={Boolean(extractedText)}
-            isSamplePage={isSamplePage}
-            scannerRef={scannerSectionRef}
-            libraryRef={librarySectionRef}
-            onSelectMood={handleSelectMood}
-            onLoadSample={handleLoadSample}
-            onOpenSession={handleOpenSession}
-            onDeleteSession={handleDeleteSession}
-            onClearHistory={handleClearHistory}
-            onTakePhoto={() => cameraInputRef.current?.click()}
-            onChooseFile={() => fileInputRef.current?.click()}
-            onExtractText={handleReadPage}
-            onClearScan={resetAll}
-            onDismissSuggestedMood={() => setSuggestedMood(null)}
-            onPreviewCue={handlePreviewCue}
-            onReturnToCurrentBook={() => {
-              setView("reader");
-              window.scrollTo({ top: 0, behavior: "smooth" });
-            }}
-          />
-        ) : null}
-
         {/* Interactive 3D Open-Book Experience */}
         {view === "reader" && extractedText && (
           <section ref={bookSectionRef} className="rb-book-stage scroll-mt-6">

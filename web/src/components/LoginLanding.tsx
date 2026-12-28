@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useState } from "react";
 
 import { MOOD_ORDER, MOODS, type MoodId } from "@/lib/moods";
 import {
@@ -11,7 +11,7 @@ import {
 } from "@/lib/readingHistory";
 
 const LANGUAGE_OPTIONS: Array<{ code: ReadingLanguage; label: string }> = [
-  { code: "en", label: "English" },
+  { code: "en", label: "EN" },
   { code: "kn", label: "ಕನ್ನಡ" },
   { code: "hi", label: "हिन्दी" },
 ];
@@ -162,6 +162,9 @@ interface LoginLandingProps {
   stats: DashboardStats;
   sessions: ReadingSession[];
   isAmbientPlaying: boolean;
+  previewUrl: string | null;
+  isLoadingScan: boolean;
+  errorMessage: string | null;
   onSelectMood: (nextMood: MoodId) => void;
   onSelectLanguage: (nextLang: ReadingLanguage) => void;
   onToggleAmbient: () => void;
@@ -169,13 +172,8 @@ interface LoginLandingProps {
   onOpenSession: (session: ReadingSession) => void;
   onTakePhoto: () => void;
   onChooseFile: () => void;
-  onSignIn: (input: {
-    name: string;
-    email?: string;
-    preferredLanguage: ReadingLanguage;
-    favoriteMood: MoodId;
-    isGuest: boolean;
-  }) => void;
+  onExtractText: () => void;
+  onClearScan: () => void;
 }
 
 export function LoginLanding({
@@ -184,6 +182,9 @@ export function LoginLanding({
   stats,
   sessions,
   isAmbientPlaying,
+  previewUrl,
+  isLoadingScan,
+  errorMessage,
   onSelectMood,
   onSelectLanguage,
   onToggleAmbient,
@@ -191,13 +192,10 @@ export function LoginLanding({
   onOpenSession,
   onTakePhoto,
   onChooseFile,
-  onSignIn,
+  onExtractText,
+  onClearScan,
 }: LoginLandingProps) {
   const [featuredMood, setFeaturedMood] = useState<MoodId>("warm");
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [formError, setFormError] = useState<string | null>(null);
-  const signInRef = useRef<HTMLElement>(null);
 
   const featured = MOODS[featuredMood];
   const archTheme = MOOD_CARD_THEMES[featuredMood];
@@ -215,44 +213,12 @@ export function LoginLanding({
     onSelectMood(id);
   }
 
-  function handleSubmit(event: FormEvent) {
-    event.preventDefault();
-    const trimmedName = name.trim();
-    if (!trimmedName) {
-      setFormError("Please enter your name, or tap Continue as Guest.");
-      return;
-    }
-    const trimmedEmail = email.trim();
-    if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setFormError("Please enter a valid email address (or leave it blank).");
-      return;
-    }
-    setFormError(null);
-    onSignIn({
-      name: trimmedName,
-      email: trimmedEmail || undefined,
-      preferredLanguage: language,
-      favoriteMood: featuredMood,
-      isGuest: false,
-    });
-  }
-
-  function handleGuest() {
-    setFormError(null);
-    onSignIn({
-      name: "Guest Reader",
-      preferredLanguage: language,
-      favoriteMood: featuredMood,
-      isGuest: true,
-    });
-  }
-
   return (
     <div className="min-h-screen bg-[#121026] text-[#F5E9D3]">
       {/* Subtle Minimal Header */}
-      <header className="mx-auto flex max-w-6xl items-center justify-between px-5 pt-5 sm:px-8">
+      <header className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-5 pt-5 sm:px-8">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#FFB84D] text-[#181633] font-bold text-sm">
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#FFB84D] text-sm font-bold text-[#181633]">
             R
           </span>
           <span className="rb-fraunces text-lg font-bold tracking-tight text-[#F5E9D3]">
@@ -260,22 +226,39 @@ export function LoginLanding({
           </span>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
+          <div
+            role="radiogroup"
+            aria-label="Language"
+            className="flex rounded-full border border-[#342F63] bg-[#1A173B] p-0.5"
+          >
+            {LANGUAGE_OPTIONS.map((opt) => {
+              const active = language === opt.code;
+              return (
+                <button
+                  key={opt.code}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => onSelectLanguage(opt.code)}
+                  className={`rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${
+                    active
+                      ? "bg-[#FFB84D] text-[#181633]"
+                      : "text-[#C4BEE2] hover:text-[#F5E9D3]"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
           <button
             type="button"
-            onClick={() =>
-              signInRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
-            }
-            className="rounded-full bg-[#211E44] px-4 py-2 text-xs font-semibold text-[#F5E9D3] transition hover:bg-[#2C2859]"
+            onClick={onToggleAmbient}
+            className="hidden rounded-full bg-[#211E44] px-4 py-2 text-xs font-semibold text-[#F5E9D3] transition hover:bg-[#2C2859] sm:inline-flex"
           >
-            Sign in
-          </button>
-          <button
-            type="button"
-            onClick={handleGuest}
-            className="rounded-full bg-[#FFB84D] px-4 py-2 text-xs font-semibold text-[#181633] transition hover:bg-[#FFC76F]"
-          >
-            Enter as Guest
+            {isAmbientPlaying ? "Music On" : "Music Off"}
           </button>
         </div>
       </header>
@@ -416,10 +399,10 @@ export function LoginLanding({
             </h2>
             <button
               type="button"
-              onClick={handleGuest}
+              onClick={() => onQuickOpenBook(featuredMood)}
               className="rounded-full bg-[#211E44] px-5 py-2.5 text-xs font-semibold text-[#F5E9D3] transition hover:bg-[#2E295E]"
             >
-              Open Full Library
+              Read {featured.shortLabel} Story &rarr;
             </button>
           </div>
 
@@ -474,29 +457,77 @@ export function LoginLanding({
 
           <div className="grid gap-5 md:grid-cols-3">
             {/* Card 1: Scan and upload (dashed border) */}
-            <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-[#4D4788] bg-[#1A173B] px-6 py-10 text-center">
+            <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-[#4D4788] bg-[#1A173B] px-6 py-8 text-center">
               <h3 className="rb-fraunces text-2xl font-bold text-[#F5E9D3]">
                 Scan and upload
               </h3>
               <p className="mt-2 text-xs text-[#B9B3D9]">
                 Take a photo or upload a JPG / PNG
               </p>
-              <div className="mt-5 flex flex-wrap justify-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={onTakePhoto}
-                  className="rounded-full bg-[#FFB84D] px-5 py-2.5 text-xs font-semibold text-[#181633] transition hover:bg-[#FFC76F]"
+
+              {previewUrl && (
+                <div className="mt-4 w-full overflow-hidden rounded-2xl border border-[#3E3970] bg-[#121026] p-2">
+                  <img
+                    src={previewUrl}
+                    alt="Selected book page preview"
+                    className="mx-auto max-h-32 w-full rounded-xl object-contain"
+                  />
+                </div>
+              )}
+
+              {isLoadingScan ? (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="mt-4 flex items-center gap-2 rounded-full bg-[#26224F] px-4 py-2 text-xs font-semibold text-[#F5E9D3]"
                 >
-                  Take Photo
-                </button>
-                <button
-                  type="button"
-                  onClick={onChooseFile}
-                  className="rounded-full border border-[#4D4788] bg-transparent px-5 py-2.5 text-xs font-semibold text-[#F5E9D3] transition hover:border-[#F5E9D3]"
+                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-[#FFB84D] border-t-transparent" />
+                  Reading page…
+                </div>
+              ) : previewUrl ? (
+                <div className="mt-4 flex flex-wrap justify-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={onExtractText}
+                    className="rounded-full bg-[#FFB84D] px-5 py-2.5 text-xs font-semibold text-[#181633] transition hover:bg-[#FFC76F]"
+                  >
+                    Extract &amp; open book
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onClearScan}
+                    className="rounded-full border border-[#4D4788] bg-transparent px-4 py-2.5 text-xs font-semibold text-[#F5E9D3] transition hover:border-[#F5E9D3]"
+                  >
+                    Clear
+                  </button>
+                </div>
+              ) : (
+                <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={onTakePhoto}
+                    className="rounded-full bg-[#FFB84D] px-5 py-2.5 text-xs font-semibold text-[#181633] transition hover:bg-[#FFC76F]"
+                  >
+                    Take Photo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onChooseFile}
+                    className="rounded-full border border-[#4D4788] bg-transparent px-5 py-2.5 text-xs font-semibold text-[#F5E9D3] transition hover:border-[#F5E9D3]"
+                  >
+                    Choose File
+                  </button>
+                </div>
+              )}
+
+              {errorMessage && (
+                <p
+                  role="alert"
+                  className="mt-3 rounded-xl border border-rose-500/40 bg-rose-950/50 px-3 py-2 text-xs text-rose-100"
                 >
-                  Choose File
-                </button>
-              </div>
+                  {errorMessage}
+                </p>
+              )}
             </div>
 
             {/* Card 2: My reading stats (with golden SVG donut ring) */}
@@ -617,100 +648,6 @@ export function LoginLanding({
                 )}
               </div>
             </div>
-          </div>
-        </section>
-
-        {/* Sleek Sign-In Strip Below the Hub */}
-        <section
-          id="sign-in"
-          ref={signInRef}
-          className="mt-12 scroll-mt-12 rounded-3xl border border-[#302B5B] bg-[#1A173B]/90 p-6 sm:p-8"
-        >
-          <div className="grid items-center gap-6 lg:grid-cols-12">
-            <div className="lg:col-span-5">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#FFB84D]">
-                Personalize Your Studio
-              </p>
-              <h2 className="rb-fraunces mt-1 text-2xl font-bold text-[#F5E9D3] sm:text-3xl">
-                Sign in to save your streak
-              </h2>
-              <p className="mt-2 text-xs leading-relaxed text-[#B9B3D9]">
-                Local preview sign-in — your profile, streak, and quiz scores
-                stay privately on this device (Supabase cloud accounts coming
-                next).
-              </p>
-            </div>
-
-            <form
-              onSubmit={handleSubmit}
-              className="grid gap-3 sm:grid-cols-2 lg:col-span-7"
-            >
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  if (formError) setFormError(null);
-                }}
-                placeholder="Your name (e.g., Afrah)"
-                aria-label="Your name"
-                className="rounded-xl border border-[#3E3970] bg-[#121026] px-3.5 py-2.5 text-sm text-[#F5E9D3] placeholder:text-[#7E78A6] outline-none focus:border-[#FFB84D]"
-              />
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  if (formError) setFormError(null);
-                }}
-                placeholder="Email (optional)"
-                aria-label="Email"
-                className="rounded-xl border border-[#3E3970] bg-[#121026] px-3.5 py-2.5 text-sm text-[#F5E9D3] placeholder:text-[#7E78A6] outline-none focus:border-[#FFB84D]"
-              />
-
-              <div className="flex gap-2 sm:col-span-2">
-                {LANGUAGE_OPTIONS.map((opt) => {
-                  const active = language === opt.code;
-                  return (
-                    <button
-                      key={opt.code}
-                      type="button"
-                      onClick={() => onSelectLanguage(opt.code)}
-                      className={`flex-1 rounded-full border py-2 text-xs font-semibold transition ${
-                        active
-                          ? "border-[#FFB84D] bg-[#FFB84D] text-[#181633]"
-                          : "border-[#3E3970] bg-[#121026] text-[#C4BEE2] hover:border-[#F5E9D3]"
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {formError && (
-                <p
-                  role="alert"
-                  className="text-xs font-medium text-[#ff9e8a] sm:col-span-2"
-                >
-                  {formError}
-                </p>
-              )}
-
-              <button
-                type="submit"
-                className="rounded-full bg-[#FFB84D] px-5 py-2.5 text-sm font-semibold text-[#181633] transition hover:bg-[#FFC76F]"
-              >
-                Enter ReadBuddy &rarr;
-              </button>
-              <button
-                type="button"
-                onClick={handleGuest}
-                className="rounded-full border border-[#4D4788] bg-transparent px-5 py-2.5 text-xs font-semibold text-[#F5E9D3] transition hover:border-[#F5E9D3]"
-              >
-                Continue as Guest
-              </button>
-            </form>
           </div>
         </section>
       </main>
