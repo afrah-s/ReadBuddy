@@ -225,7 +225,7 @@ export function DashboardHome({
           <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#FFB84D] text-sm font-bold text-[#181633]">
             R
           </span>
-          <span className="rb-fraunces text-lg font-bold tracking-tight text-[#F5E9D3]">
+          <span className="rb-serif text-xl font-semibold tracking-tight text-[#F5E9D3]">
             ReadBuddy
           </span>
         </div>
@@ -282,10 +282,10 @@ export function DashboardHome({
         <section className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
           {/* Left Column */}
           <div className="rb-fade-up lg:col-span-6">
-            <h1 className="rb-fraunces text-5xl font-bold leading-[1.03] tracking-[-0.02em] text-[#F5E9D3] sm:text-6xl lg:text-[4.6rem]">
+            <h1 className="rb-serif text-5xl font-medium leading-[1.04] tracking-[-0.025em] text-[#F5E9D3] sm:text-6xl lg:text-[4.8rem]">
               Feel every
               <br />
-              page
+              <em className="italic font-normal text-[#FFB84D]">page</em>
             </h1>
 
             <p className="mt-5 max-w-md text-base leading-relaxed text-[#C4BEE2] sm:text-[1.08rem]">
@@ -351,7 +351,7 @@ export function DashboardHome({
               <div className="relative z-10 mt-2 rounded-2xl bg-[#171535]/95 p-4 backdrop-blur-md">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="rb-fraunces text-lg font-bold text-[#F5E9D3]">
+                    <p className="rb-serif text-xl font-semibold leading-tight text-[#F5E9D3]">
                       {featured.sample.title}
                     </p>
                     <p className="text-xs text-[#C4BEE2]">
@@ -408,7 +408,7 @@ export function DashboardHome({
         {/* MIDDLE SECTION: Choose your mood and story */}
         <section className="mt-14">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="rb-fraunces text-3xl font-bold tracking-tight text-[#F5E9D3] sm:text-4xl">
+            <h2 className="rb-serif text-3xl font-medium tracking-[-0.02em] text-[#F5E9D3] sm:text-4xl">
               Choose your mood and story
             </h2>
             <button
@@ -449,7 +449,7 @@ export function DashboardHome({
                     <p className="text-[11px] font-semibold text-white/80">
                       {cfg.shortLabel}
                     </p>
-                    <p className="rb-fraunces mt-1 text-lg font-bold leading-snug text-[#FBF3E4]">
+                    <p className="rb-serif mt-1 text-xl font-semibold leading-snug text-[#FBF3E4]">
                       {cfg.sample.title}
                     </p>
                   </div>
@@ -465,14 +465,14 @@ export function DashboardHome({
 
         {/* BOTTOM SECTION: Your reading hub (3 cards) */}
         <section className="mt-14">
-          <h2 className="rb-fraunces mb-5 text-3xl font-bold tracking-tight text-[#F5E9D3] sm:text-4xl">
+          <h2 className="rb-serif mb-5 text-3xl font-medium tracking-[-0.02em] text-[#F5E9D3] sm:text-4xl">
             Your reading hub
           </h2>
 
           <div className="grid gap-5 md:grid-cols-3">
             {/* Card 1: Scan and upload (dashed border) */}
             <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-[#4D4788] bg-[#1A173B] px-6 py-8 text-center">
-              <h3 className="rb-fraunces text-2xl font-bold text-[#F5E9D3]">
+              <h3 className="rb-serif text-2xl font-medium text-[#F5E9D3]">
                 Scan and upload
               </h3>
               <p className="mt-2 text-xs text-[#B9B3D9]">
@@ -546,7 +546,7 @@ export function DashboardHome({
 
             {/* Card 2: My reading stats (with golden SVG donut ring) */}
             <div className="rounded-3xl bg-[#1A173B] p-6 sm:p-7">
-              <h3 className="rb-fraunces text-2xl font-bold text-[#F5E9D3]">
+              <h3 className="rb-serif text-2xl font-medium text-[#F5E9D3]">
                 My reading stats
               </h3>
 
@@ -575,7 +575,7 @@ export function DashboardHome({
                 </svg>
 
                 <div>
-                  <p className="rb-fraunces text-3xl font-bold text-[#F5E9D3]">
+                  <p className="rb-serif text-4xl font-semibold text-[#F5E9D3]">
                     {hasRealAccuracy ? `${stats.quizAccuracy}%` : "—"}
                   </p>
                   <p className="text-xs text-[#C4BEE2]">Quiz accuracy</p>
@@ -602,7 +602,7 @@ export function DashboardHome({
 
             {/* Card 3: Recent sessions */}
             <div className="rounded-3xl bg-[#1A173B] p-6 sm:p-7">
-              <h3 className="rb-fraunces text-2xl font-bold text-[#F5E9D3]">
+              <h3 className="rb-serif text-2xl font-medium text-[#F5E9D3]">
                 Recent sessions
               </h3>
 

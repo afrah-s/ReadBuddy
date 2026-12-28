@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 :root {
-  --font-display: "Cinzel", Georgia, "Times New Roman", serif;
-  --font-fraunces: "Fraunces", "EB Garamond", Georgia, serif;
+  --font-display: "EB Garamond", Georgia, "Times New Roman", serif;
+  --font-fraunces: "EB Garamond", Georgia, "Times New Roman", serif;
   --font-serif: "EB Garamond", Georgia, "Times New Roman", serif;
   --font-sans: "Inter", system-ui, -apple-system, sans-serif;
 }
@@ -14,10 +14,12 @@ body {
 
 .rb-display {
   font-family: var(--font-display);
+  letter-spacing: -0.015em;
 }
 
 .rb-fraunces {
   font-family: var(--font-fraunces);
+  letter-spacing: -0.02em;
 }
 
 .rb-serif {

@@ -1307,7 +1307,7 @@ export default function HomePage() {
                 <GenreIcon icon={activeMood.icon} className="h-5 w-5" />
               </span>
               <div>
-                <p className="rb-display text-sm font-bold tracking-[0.14em] uppercase">
+                <p className="rb-serif text-lg font-semibold tracking-tight">
                   ReadBuddy
                 </p>
                 <p className={`text-[11px] ${activeMood.mutedTextClass}`}>
@@ -1494,7 +1494,7 @@ export default function HomePage() {
                 className={`relative mb-6 flex flex-wrap items-center justify-between gap-2 border-b pb-3 ${activeMood.borderClass}`}
               >
                 <div>
-                  <p className="rb-display text-sm font-bold tracking-[0.14em] uppercase">
+                  <p className="rb-serif text-lg font-semibold tracking-tight">
                     {bookTitle ?? activeMood.sample.title}
                   </p>
                   {bookSubtitle && (
