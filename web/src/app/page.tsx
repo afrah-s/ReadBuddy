@@ -7,14 +7,23 @@ import {
   CornerFlourish,
 } from "@/components/AtmosphereBackdrop";
 import { BookArtwork, GenreIcon } from "@/components/BookArtwork";
+import { DashboardHome } from "@/components/DashboardHome";
 import { MarkdownPage } from "@/components/MarkdownPage";
 import { AmbientAudioEngine } from "@/lib/ambientAudio";
 import {
-  MOOD_ORDER,
   MOODS,
   detectSuggestedMood,
   type MoodId,
 } from "@/lib/moods";
+import {
+  computeDashboardStats,
+  loadReadingSessions,
+  removeReadingSession,
+  saveReadingSessions,
+  updateReadingSession,
+  upsertReadingSession,
+  type ReadingSession,
+} from "@/lib/readingHistory";
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png"]);
@@ -24,6 +33,7 @@ const EMPTY_PAGE_MESSAGE = "Couldn't read this page. Try a clearer photo.";
 
 type ExplainLanguage = "kn" | "hi" | "en";
 type BookSpreadIndex = 0 | 1 | 2 | 3;
+type AppView = "dashboard" | "reader";
 
 interface ParseResponse {
   text: string;
@@ -107,11 +117,33 @@ function stripMarkdownForSpeech(text: string): string {
     .trim();
 }
 
+function derivePageTitle(text: string, fallback: string): string {
+  const headingMatch = text.match(/^#{1,3}\s+(.+)$/m);
+  if (headingMatch?.[1]) {
+    return headingMatch[1].trim().slice(0, 64);
+  }
+  const firstLine = text
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .find((line) => line.length >= 4);
+  if (firstLine) {
+    return firstLine.length > 52 ? `${firstLine.slice(0, 49)}…` : firstLine;
+  }
+  return fallback;
+}
+
 export default function HomePage() {
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const bookSectionRef = useRef<HTMLElement>(null);
+  const scannerSectionRef = useRef<HTMLElement>(null);
+  const librarySectionRef = useRef<HTMLElement>(null);
   const audioEngineRef = useRef<AmbientAudioEngine | null>(null);
+
+  // Dashboard / reader navigation & local reading history
+  const [view, setView] = useState<AppView>("dashboard");
+  const [sessions, setSessions] = useState<ReadingSession[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
 
   // Immersive genre & soundscape state
   const [mood, setMood] = useState<MoodId>("horror");
@@ -185,8 +217,9 @@ export default function HomePage() {
 
   const activeMood = MOODS[mood];
 
-  // Keep engine instance ready
+  // Keep engine instance ready & hydrate local reading history
   useEffect(() => {
+    setSessions(loadReadingSessions());
     const engine = new AmbientAudioEngine();
     engine.setVolume(0.32);
     audioEngineRef.current = engine;
@@ -308,6 +341,8 @@ export default function HomePage() {
     setExplanation(null);
     setExplanationLanguage(null);
     setExplainError(null);
+    setActiveSessionId(null);
+    setView("dashboard");
     setChapter(0);
     clearAudio();
     clearQuiz();
@@ -316,6 +351,63 @@ export default function HomePage() {
     setIsAmbientPlaying(false);
     if (cameraInputRef.current) cameraInputRef.current.value = "";
     if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
+  function handleBackToDashboard() {
+    setView("dashboard");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function handleOpenSession(session: ReadingSession) {
+    if (previewUrl) {
+      URL.revokeObjectURL(previewUrl);
+      setPreviewUrl(null);
+    }
+    setSelectedFile(null);
+    setMood(session.mood);
+    setLanguage(session.language);
+    setSuggestedMood(null);
+    setErrorMessage(null);
+    setExtractedText(session.text);
+    setBookTitle(session.title);
+    setBookSubtitle(session.subtitle);
+    setIsSamplePage(session.isSample);
+    setActiveSessionId(session.id);
+    setExplanation(null);
+    setExplanationLanguage(null);
+    setExplainError(null);
+    clearAudio();
+    clearQuiz();
+    clearRecall();
+    setFlipDirection("next");
+    setFlipKey((k) => k + 1);
+    setChapter(0);
+    setView("reader");
+
+    setSessions((prev) =>
+      upsertReadingSession(prev, {
+        ...session,
+        openedAt: new Date().toISOString(),
+      })
+    );
+
+    if (ambientEnabled) {
+      audioEngineRef.current?.playPageTurn();
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function handleDeleteSession(sessionId: string) {
+    setSessions((prev) => removeReadingSession(prev, sessionId));
+    if (activeSessionId === sessionId) {
+      setActiveSessionId(null);
+    }
+  }
+
+  function handleClearHistory() {
+    saveReadingSessions([]);
+    setSessions([]);
+    setActiveSessionId(null);
   }
 
   function goToChapter(target: BookSpreadIndex) {
@@ -384,6 +476,20 @@ export default function HomePage() {
     setBookTitle(sample.title);
     setBookSubtitle(`${sample.subtitle} · ${sample.author}`);
     setIsSamplePage(true);
+    const sampleSessionId = `sample-${targetMood}`;
+    setActiveSessionId(sampleSessionId);
+    setSessions((prev) =>
+      upsertReadingSession(prev, {
+        id: sampleSessionId,
+        title: sample.title,
+        subtitle: `${sample.subtitle} · ${sample.author}`,
+        text: sample.text,
+        mood: targetMood,
+        language,
+        isSample: true,
+        openedAt: new Date().toISOString(),
+      })
+    );
     setExplanation(null);
     setExplanationLanguage(null);
     setExplainError(null);
@@ -393,6 +499,7 @@ export default function HomePage() {
     setFlipDirection("next");
     setFlipKey((k) => k + 1);
     setChapter(0);
+    setView("reader");
 
     if (ambientEnabled) {
       audioEngineRef.current?.playPageTurn();
@@ -405,12 +512,7 @@ export default function HomePage() {
       }
     }
 
-    window.setTimeout(() => {
-      bookSectionRef.current?.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
-      });
-    }, 100);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function handleFileSelected(event: ChangeEvent<HTMLInputElement>) {
@@ -506,27 +608,40 @@ export default function HomePage() {
         return;
       }
 
+      const derivedTitle = derivePageTitle(text, "Your Scanned Page");
+      const detected = detectSuggestedMood(text);
+      const effectiveMood = detected ?? mood;
+      const scanSessionId = `scan-${Date.now()}`;
+
       setExtractedText(text);
-      setBookTitle("Your Scanned Page");
+      setBookTitle(derivedTitle);
       setBookSubtitle(selectedFile.name);
       setIsSamplePage(false);
+      setActiveSessionId(scanSessionId);
+      setSessions((prev) =>
+        upsertReadingSession(prev, {
+          id: scanSessionId,
+          title: derivedTitle,
+          subtitle: selectedFile.name,
+          text,
+          mood: effectiveMood,
+          language,
+          isSample: false,
+          openedAt: new Date().toISOString(),
+        })
+      );
       setFlipDirection("next");
       setFlipKey((k) => k + 1);
       setChapter(0);
+      setView("reader");
 
-      const detected = detectSuggestedMood(text);
       setSuggestedMood(detected && detected !== mood ? detected : null);
 
       if (ambientEnabled) {
         audioEngineRef.current?.playPageTurn();
       }
 
-      window.setTimeout(() => {
-        bookSectionRef.current?.scrollIntoView({
-          behavior: "smooth",
-          block: "start",
-        });
-      }, 100);
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
       setErrorMessage(
         "Could not reach the ReadBuddy API. Make sure the backend is running."
@@ -591,6 +706,16 @@ export default function HomePage() {
 
       setExplanation(text);
       setExplanationLanguage(payload.language ?? language);
+      if (activeSessionId) {
+        const sid = activeSessionId;
+        setSessions((prev) =>
+          updateReadingSession(prev, sid, (curr) => ({
+            ...curr,
+            hasExplained: true,
+            language: payload.language ?? language,
+          }))
+        );
+      }
     } catch {
       setExplainError(
         "Could not reach the ReadBuddy API. Make sure the backend is running."
@@ -887,6 +1012,15 @@ export default function HomePage() {
         stt_model: payload.stt_model ?? "saaras:v4",
         eval_model: payload.eval_model ?? "sarvam-105b",
       });
+      if (activeSessionId) {
+        const sid = activeSessionId;
+        setSessions((prev) =>
+          updateReadingSession(prev, sid, (curr) => ({
+            ...curr,
+            hasRecalled: true,
+          }))
+        );
+      }
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
         return;
@@ -1001,6 +1135,8 @@ export default function HomePage() {
     ? "border-rose-500/45 bg-rose-950/60 text-rose-100"
     : "border-red-200 bg-red-50 text-red-900";
 
+  const dashboardStats = computeDashboardStats(sessions);
+
   return (
     <div
       className={`relative min-h-screen transition-colors duration-700 ${activeMood.shellClass}`}
@@ -1038,27 +1174,42 @@ export default function HomePage() {
       >
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
-            <span
-              className="flex h-9 w-9 items-center justify-center rounded-xl border"
-              style={{
-                borderColor: `${activeMood.accentHex}70`,
-                color: activeMood.accentHex,
-                backgroundColor: `${activeMood.accentHex}18`,
-              }}
+            <button
+              type="button"
+              onClick={handleBackToDashboard}
+              className="flex items-center gap-3 text-left transition hover:opacity-90"
             >
-              <GenreIcon icon={activeMood.icon} className="h-5 w-5" />
-            </span>
-            <div>
-              <p className="rb-display text-sm font-bold tracking-[0.14em] uppercase">
-                ReadBuddy
-              </p>
-              <p className={`text-[11px] ${activeMood.mutedTextClass}`}>
-                {activeMood.label} · {activeMood.voiceLabel}
-              </p>
-            </div>
+              <span
+                className="flex h-9 w-9 items-center justify-center rounded-xl border"
+                style={{
+                  borderColor: `${activeMood.accentHex}70`,
+                  color: activeMood.accentHex,
+                  backgroundColor: `${activeMood.accentHex}18`,
+                }}
+              >
+                <GenreIcon icon={activeMood.icon} className="h-5 w-5" />
+              </span>
+              <div>
+                <p className="rb-display text-sm font-bold tracking-[0.14em] uppercase">
+                  ReadBuddy
+                </p>
+                <p className={`text-[11px] ${activeMood.mutedTextClass}`}>
+                  {activeMood.label} · {activeMood.voiceLabel}
+                </p>
+              </div>
+            </button>
           </div>
 
           <div className="flex items-center gap-2">
+            {view === "reader" && (
+              <button
+                type="button"
+                onClick={handleBackToDashboard}
+                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${activeMood.buttonSecondaryClass}`}
+              >
+                &larr; Dashboard
+              </button>
+            )}
             <div
               role="radiogroup"
               aria-label="Explanation language"
@@ -1115,241 +1266,68 @@ export default function HomePage() {
       </header>
 
       <main className="relative z-10 mx-auto max-w-5xl px-4 pb-28 pt-7 sm:px-6 sm:pt-10">
-        {/* Hero Intro */}
-        <section className="mx-auto max-w-2xl text-center">
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold tracking-wider uppercase ${activeMood.badgeClass}`}
-          >
-            Immersive Audio-Book Reader
-          </span>
-          <h1
-            className={`rb-display mt-3 text-3xl font-bold tracking-wide sm:text-5xl ${activeMood.headingClass}`}
-          >
-            Feel Every Page
-          </h1>
-          <p
-            className={`rb-serif mt-2.5 text-base sm:text-lg ${activeMood.mutedTextClass}`}
-          >
-            Pick your book&apos;s emotion — or photograph any English page.
-            ReadBuddy transforms the atmosphere, soundscape, and Sarvam voice to
-            match the story.
-          </p>
-        </section>
-
-        {/* Genre Shelf */}
-        <section className="mt-7">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-xs font-semibold tracking-[0.14em] uppercase opacity-80">
-              Choose a Book Genre &amp; Mood
-            </h2>
-            <span className={`text-xs ${activeMood.mutedTextClass}`}>
-              Changes visuals, ambient audio &amp; narrator tone
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            {MOOD_ORDER.map((id) => {
-              const cfg = MOODS[id];
-              const isSelected = mood === id;
-              return (
-                <div
-                  key={id}
-                  onClick={() => handleSelectMood(id)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      handleSelectMood(id);
-                    }
-                  }}
-                  className={`group flex cursor-pointer flex-col justify-between rounded-2xl border p-3.5 text-left transition duration-300 ${
-                    isSelected
-                      ? activeMood.cardClass
-                      : `${activeMood.subtleCardClass} opacity-80 hover:opacity-100`
-                  }`}
-                  style={
-                    isSelected
-                      ? {
-                          borderColor: cfg.accentHex,
-                          boxShadow: `0 0 28px -10px ${cfg.accentHex}`,
-                        }
-                      : undefined
-                  }
-                >
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <span
-                        className="flex h-8 w-8 items-center justify-center rounded-lg"
-                        style={{
-                          color: cfg.accentHex,
-                          backgroundColor: `${cfg.accentHex}20`,
-                        }}
-                      >
-                        <GenreIcon icon={cfg.icon} className="h-4 w-4" />
-                      </span>
-                      {isSelected && (
-                        <span
-                          className="h-2 w-2 rounded-full"
-                          style={{ backgroundColor: cfg.accentHex }}
-                        />
-                      )}
-                    </div>
-                    <p className="rb-display mt-2.5 text-xs font-bold tracking-wide">
-                      {cfg.shortLabel}
-                    </p>
-                    <p
-                      className={`mt-1 line-clamp-2 text-[11px] leading-snug ${activeMood.mutedTextClass}`}
-                    >
-                      {cfg.soundLabel}
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleLoadSample(id);
-                    }}
-                    className="mt-3 w-full rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition hover:brightness-110"
-                    style={{
-                      borderColor: `${cfg.accentHex}60`,
-                      color: cfg.accentHex,
-                      backgroundColor: `${cfg.accentHex}14`,
-                    }}
-                  >
-                    Read sample
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* Scan Your Own Book Page Card */}
-        <section
-          className={`mt-6 rounded-2xl border p-4 backdrop-blur-sm sm:p-5 ${activeMood.cardClass}`}
-        >
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="rb-display text-base font-bold tracking-wide">
-                Scan Your Own English Page
-              </h2>
-              <p className={`mt-0.5 text-xs ${activeMood.mutedTextClass}`}>
-                Take a photo or upload a JPG / PNG (max 10 MB). Works with
-                Sarvam Document AI.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap gap-2.5">
-              <button
-                type="button"
-                onClick={() => cameraInputRef.current?.click()}
-                className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition active:scale-[0.98] ${activeMood.buttonPrimaryClass}`}
-              >
-                Take photo
-              </button>
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className={`rounded-xl border px-4 py-2.5 text-sm font-semibold transition active:scale-[0.98] ${activeMood.buttonSecondaryClass}`}
-              >
-                Choose JPG / PNG
-              </button>
-            </div>
-          </div>
-
-          {previewUrl && (
-            <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center">
-              <div
-                className={`overflow-hidden rounded-xl border sm:w-44 ${activeMood.borderClass}`}
-              >
-                <img
-                  src={previewUrl}
-                  alt="Selected book page preview"
-                  className="max-h-40 w-full object-contain"
-                />
-              </div>
-
-              <div className="flex flex-1 flex-col gap-3">
-                {isLoading ? (
-                  <div
-                    role="status"
-                    aria-live="polite"
-                    className={`flex items-center gap-3 rounded-xl border px-4 py-3.5 text-sm font-medium ${activeMood.subtleCardClass}`}
-                  >
-                    <span
-                      className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
-                      style={{ color: activeMood.accentHex }}
-                    />
-                    <span>Reading page with Sarvam Document AI…</span>
-                  </div>
-                ) : (
-                  <div className="flex flex-wrap gap-2.5">
-                    <button
-                      type="button"
-                      onClick={handleReadPage}
-                      className={`flex-1 rounded-xl px-4 py-3 text-sm font-semibold transition active:scale-[0.98] sm:flex-none sm:px-6 ${activeMood.buttonPrimaryClass}`}
-                    >
-                      {extractedText && !isSamplePage
-                        ? "Read again"
-                        : "Extract text"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={resetAll}
-                      className={`rounded-xl border px-4 py-3 text-sm font-semibold transition ${activeMood.buttonSecondaryClass}`}
-                    >
-                      Clear
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {errorMessage && (
-            <div
-              role="alert"
-              className={`mt-4 rounded-xl border p-3.5 text-sm ${errorBoxClass}`}
-            >
-              <p className="font-semibold">Unable to read page</p>
-              <p className="mt-1 opacity-90">{errorMessage}</p>
-            </div>
-          )}
-
-          {suggestedMood && suggestedMood !== mood && (
-            <div
-              className={`mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${activeMood.subtleCardClass}`}
-            >
-              <span>
-                This page sounds like{" "}
-                <strong>{MOODS[suggestedMood].label}</strong>. Want to switch
-                the atmosphere and music?
-              </span>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleSelectMood(suggestedMood)}
-                  className={`rounded-lg px-3 py-1 font-semibold ${activeMood.buttonPrimaryClass}`}
-                >
-                  Switch to {MOODS[suggestedMood].shortLabel}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSuggestedMood(null)}
-                  className={`rounded-lg border px-2.5 py-1 ${activeMood.buttonSecondaryClass}`}
-                >
-                  Keep
-                </button>
-              </div>
-            </div>
-          )}
-        </section>
+        {view === "dashboard" ? (
+          <DashboardHome
+            mood={mood}
+            stats={dashboardStats}
+            sessions={sessions}
+            isAmbientPlaying={isAmbientPlaying}
+            previewUrl={previewUrl}
+            isLoadingScan={isLoading}
+            errorMessage={errorMessage}
+            suggestedMood={suggestedMood}
+            hasExtractedText={Boolean(extractedText)}
+            isSamplePage={isSamplePage}
+            scannerRef={scannerSectionRef}
+            libraryRef={librarySectionRef}
+            onSelectMood={handleSelectMood}
+            onLoadSample={handleLoadSample}
+            onOpenSession={handleOpenSession}
+            onDeleteSession={handleDeleteSession}
+            onClearHistory={handleClearHistory}
+            onTakePhoto={() => cameraInputRef.current?.click()}
+            onChooseFile={() => fileInputRef.current?.click()}
+            onExtractText={handleReadPage}
+            onClearScan={resetAll}
+            onDismissSuggestedMood={() => setSuggestedMood(null)}
+            onPreviewCue={handlePreviewCue}
+            onReturnToCurrentBook={() => {
+              setView("reader");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          />
+        ) : null}
 
         {/* Interactive 3D Open-Book Experience */}
-        {extractedText && (
-          <section ref={bookSectionRef} className="rb-book-stage mt-8 scroll-mt-6">
+        {view === "reader" && extractedText && (
+          <section ref={bookSectionRef} className="rb-book-stage scroll-mt-6">
+            {suggestedMood && suggestedMood !== mood && (
+              <div
+                className={`mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs backdrop-blur-sm ${activeMood.subtleCardClass}`}
+              >
+                <span>
+                  This page sounds like{" "}
+                  <strong>{MOODS[suggestedMood].label}</strong>. Switch
+                  atmosphere and voice?
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectMood(suggestedMood)}
+                    className={`rounded-lg px-3 py-1 font-semibold ${activeMood.buttonPrimaryClass}`}
+                  >
+                    Switch to {MOODS[suggestedMood].shortLabel}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSuggestedMood(null)}
+                    className={`rounded-lg border px-2.5 py-1 ${activeMood.buttonSecondaryClass}`}
+                  >
+                    Keep
+                  </button>
+                </div>
+              </div>
+            )}
             {/* Chapter Ribbon Tabs */}
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap gap-1.5">
@@ -2166,6 +2144,17 @@ export default function HomePage() {
                                     setQuizIndex((idx) => idx + 1);
                                   } else {
                                     setShowQuizScore(true);
+                                    if (activeSessionId) {
+                                      const sid = activeSessionId;
+                                      setSessions((prev) =>
+                                        updateReadingSession(prev, sid, (curr) => ({
+                                          ...curr,
+                                          lastQuizScore: score,
+                                          lastQuizTotal: total,
+                                          quizAttempts: (curr.quizAttempts ?? 0) + 1,
+                                        }))
+                                      );
+                                    }
                                     if (ambientEnabled) {
                                       audioEngineRef.current?.playMoodCue(mood);
                                     }
