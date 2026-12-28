@@ -7,6 +7,7 @@ import {
   CornerFlourish,
 } from "@/components/AtmosphereBackdrop";
 import { BookArtwork, GenreIcon } from "@/components/BookArtwork";
+import { DashboardHome } from "@/components/DashboardHome";
 import { LoginLanding } from "@/components/LoginLanding";
 import { MarkdownPage } from "@/components/MarkdownPage";
 import { AmbientAudioEngine } from "@/lib/ambientAudio";
@@ -226,7 +227,7 @@ export default function HomePage() {
 
   const activeMood = MOODS[mood];
 
-  // Keep engine instance ready & hydrate local reading history
+  // Keep engine instance ready & hydrate local reader profile + history
   useEffect(() => {
     setSessions(loadReadingSessions());
     const storedProfile = loadReaderProfile();
@@ -234,8 +235,10 @@ export default function HomePage() {
       setProfile(storedProfile);
       setMood(storedProfile.favoriteMood);
       setLanguage(storedProfile.preferredLanguage);
+      setView("dashboard");
+    } else {
+      setView("login");
     }
-    setView("dashboard");
     setIsProfileReady(true);
 
     const engine = new AmbientAudioEngine();
@@ -1192,6 +1195,20 @@ export default function HomePage() {
     );
   }
 
+  if (view === "login") {
+    return (
+      <LoginLanding
+        mood={mood}
+        language={language}
+        isAmbientPlaying={isAmbientPlaying}
+        onSelectMood={handleSelectMood}
+        onSelectLanguage={setLanguage}
+        onPreviewCue={handlePreviewCue}
+        onSignIn={handleSignIn}
+      />
+    );
+  }
+
   if (view === "dashboard") {
     return (
       <>
@@ -1212,7 +1229,8 @@ export default function HomePage() {
           className="hidden"
           aria-label="Choose a photo"
         />
-        <LoginLanding
+        <DashboardHome
+          readerName={profile?.name}
           mood={mood}
           language={language}
           stats={dashboardStats}
@@ -1230,6 +1248,7 @@ export default function HomePage() {
           onChooseFile={() => fileInputRef.current?.click()}
           onExtractText={handleReadPage}
           onClearScan={resetAll}
+          onSignOut={handleSignOut}
         />
       </>
     );
@@ -1305,7 +1324,7 @@ export default function HomePage() {
                 onClick={handleBackToDashboard}
                 className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${activeMood.buttonSecondaryClass}`}
               >
-                &larr; Home
+                &larr; Dashboard
               </button>
             )}
             <div
