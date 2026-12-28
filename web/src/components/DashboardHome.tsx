@@ -75,6 +75,94 @@ export function DashboardHome({
 
   return (
     <div className="space-y-8">
+      {/* Genre & Sample Library Shelf — First on Top */}
+      <section ref={libraryRef} className="scroll-mt-6">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="rb-display text-sm font-bold tracking-[0.14em] uppercase">
+            Library · Choose Your Book &amp; Mood
+          </h2>
+          <span className={`text-xs ${activeMood.mutedTextClass}`}>
+            Click a genre to transform the room · Open a book to start reading
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {MOOD_ORDER.map((id) => {
+            const cfg = MOODS[id];
+            const isSelected = mood === id;
+            return (
+              <div
+                key={id}
+                onClick={() => onSelectMood(id)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onSelectMood(id);
+                  }
+                }}
+                className={`group flex cursor-pointer flex-col justify-between rounded-2xl border p-3.5 text-left transition duration-300 ${
+                  isSelected
+                    ? activeMood.cardClass
+                    : `${activeMood.subtleCardClass} opacity-85 hover:opacity-100`
+                }`}
+                style={
+                  isSelected
+                    ? {
+                        borderColor: cfg.accentHex,
+                        boxShadow: `0 0 28px -10px ${cfg.accentHex}`,
+                      }
+                    : undefined
+                }
+              >
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span
+                      className="flex h-8 w-8 items-center justify-center rounded-lg"
+                      style={{
+                        color: cfg.accentHex,
+                        backgroundColor: `${cfg.accentHex}20`,
+                      }}
+                    >
+                      <GenreIcon icon={cfg.icon} className="h-4 w-4" />
+                    </span>
+                    <span
+                      className="text-[10px] font-bold uppercase tracking-wider"
+                      style={{ color: cfg.accentHex }}
+                    >
+                      {cfg.shortLabel}
+                    </span>
+                  </div>
+                  <p className="rb-serif mt-2.5 text-sm font-semibold leading-snug">
+                    {cfg.sample.title}
+                  </p>
+                  <p className={`mt-1 line-clamp-1 text-[11px] leading-snug ${activeMood.mutedTextClass}`}>
+                    {cfg.soundLabel}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onLoadSample(id);
+                  }}
+                  className="mt-3 w-full rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition hover:brightness-110"
+                  style={{
+                    borderColor: `${cfg.accentHex}60`,
+                    color: cfg.accentHex,
+                    backgroundColor: `${cfg.accentHex}14`,
+                  }}
+                >
+                  Read now &rarr;
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
       {/* Dramatic Hero Showcase */}
       <section
         className={`relative overflow-hidden rounded-3xl border p-6 backdrop-blur-md sm:p-9 ${activeMood.bookPageClass} ${activeMood.cardClass}`}
@@ -285,94 +373,6 @@ export function DashboardHome({
           <p className={`mt-1 text-[11px] ${activeMood.mutedTextClass}`}>
             {stats.topMood ? "Most visited genre" : "Currently selected"}
           </p>
-        </div>
-      </section>
-
-      {/* Genre & Sample Library Shelf */}
-      <section ref={libraryRef} className="scroll-mt-6">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="rb-display text-sm font-bold tracking-[0.14em] uppercase">
-            Genre Library
-          </h2>
-          <span className={`text-xs ${activeMood.mutedTextClass}`}>
-            Click a genre to transform the room · Open a sample to start reading
-          </span>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          {MOOD_ORDER.map((id) => {
-            const cfg = MOODS[id];
-            const isSelected = mood === id;
-            return (
-              <div
-                key={id}
-                onClick={() => onSelectMood(id)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    onSelectMood(id);
-                  }
-                }}
-                className={`group flex cursor-pointer flex-col justify-between rounded-2xl border p-3.5 text-left transition duration-300 ${
-                  isSelected
-                    ? activeMood.cardClass
-                    : `${activeMood.subtleCardClass} opacity-85 hover:opacity-100`
-                }`}
-                style={
-                  isSelected
-                    ? {
-                        borderColor: cfg.accentHex,
-                        boxShadow: `0 0 28px -10px ${cfg.accentHex}`,
-                      }
-                    : undefined
-                }
-              >
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span
-                      className="flex h-8 w-8 items-center justify-center rounded-lg"
-                      style={{
-                        color: cfg.accentHex,
-                        backgroundColor: `${cfg.accentHex}20`,
-                      }}
-                    >
-                      <GenreIcon icon={cfg.icon} className="h-4 w-4" />
-                    </span>
-                    {isSelected && (
-                      <span
-                        className="h-2 w-2 rounded-full"
-                        style={{ backgroundColor: cfg.accentHex }}
-                      />
-                    )}
-                  </div>
-                  <p className="rb-display mt-2.5 text-xs font-bold tracking-wide">
-                    {cfg.shortLabel}
-                  </p>
-                  <p className={`mt-1 line-clamp-2 text-[11px] leading-snug ${activeMood.mutedTextClass}`}>
-                    {cfg.soundLabel}
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onLoadSample(id);
-                  }}
-                  className="mt-3 w-full rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition hover:brightness-110"
-                  style={{
-                    borderColor: `${cfg.accentHex}60`,
-                    color: cfg.accentHex,
-                    backgroundColor: `${cfg.accentHex}14`,
-                  }}
-                >
-                  Read sample
-                </button>
-              </div>
-            );
-          })}
         </div>
       </section>
 

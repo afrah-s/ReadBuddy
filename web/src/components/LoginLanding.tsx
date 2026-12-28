@@ -150,6 +150,7 @@ interface LoginLandingProps {
   onSelectMood: (nextMood: MoodId) => void;
   onSelectLanguage: (nextLang: ReadingLanguage) => void;
   onPreviewCue: () => void;
+  onQuickOpenBook: (targetMood: MoodId) => void;
   onSignIn: (input: {
     name: string;
     email?: string;
@@ -166,6 +167,7 @@ export function LoginLanding({
   onSelectMood,
   onSelectLanguage,
   onPreviewCue,
+  onQuickOpenBook,
   onSignIn,
 }: LoginLandingProps) {
   // Start in Wispr Flow's calm luxury editorial cream palette by default;
@@ -334,11 +336,11 @@ export function LoginLanding({
           </a>
 
           <nav className={`hidden items-center gap-6 text-xs font-medium md:flex ${mutedText}`}>
+            <a href="#library" className="transition hover:opacity-100">
+              Library
+            </a>
             <a href="#how-it-works" className="transition hover:opacity-100">
               How it works
-            </a>
-            <a href="#moods" className="transition hover:opacity-100">
-              Moods
             </a>
             <a href="#sign-in" className="transition hover:opacity-100">
               Sign in
@@ -367,8 +369,116 @@ export function LoginLanding({
       </div>
 
       <main id="top" className="relative z-10">
+        {/* TOP LIBRARY SHELF: Visitors immediately choose a book & mood */}
+        <section
+          id="library"
+          className="mx-auto max-w-5xl scroll-mt-24 px-4 pt-8 sm:px-6 sm:pt-10"
+        >
+          <div className="rb-fade-up mb-3.5 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <p
+                className="text-[11px] font-semibold uppercase tracking-[0.18em]"
+                style={{ color: accent }}
+              >
+                Pick a Book &amp; Mood
+              </p>
+              <h2 className="rb-serif mt-0.5 text-2xl font-medium tracking-tight sm:text-3xl">
+                Choose the story that calls to you
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={scrollToSignIn}
+              className={`text-xs font-semibold underline-offset-4 hover:underline ${mutedText}`}
+            >
+              Or scan your own page &rarr;
+            </button>
+          </div>
+
+          <div
+            className="rb-fade-up grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5"
+            style={{ animationDelay: "0.08s" }}
+          >
+            {MOOD_ORDER.map((id) => {
+              const cfg = MOODS[id];
+              const isSelected = useMoodTheme && mood === id;
+              return (
+                <div
+                  key={id}
+                  onClick={() => handlePickMood(id)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      handlePickMood(id);
+                    }
+                  }}
+                  className={`group flex cursor-pointer flex-col justify-between rounded-2xl border p-3.5 text-left backdrop-blur-md transition duration-300 hover:-translate-y-0.5 ${
+                    isSelected ? surfaceCard : softCard
+                  }`}
+                  style={
+                    isSelected
+                      ? {
+                          borderColor: cfg.accentHex,
+                          boxShadow: `0 12px 32px -12px ${cfg.accentHex}88`,
+                        }
+                      : undefined
+                  }
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className="flex h-8 w-8 items-center justify-center rounded-xl transition group-hover:scale-105"
+                        style={{
+                          color: cfg.accentHex,
+                          backgroundColor: `${cfg.accentHex}1f`,
+                        }}
+                      >
+                        <GenreIcon icon={cfg.icon} className="h-4 w-4" />
+                      </span>
+                      <span
+                        className="text-[10px] font-bold uppercase tracking-wider"
+                        style={{ color: cfg.accentHex }}
+                      >
+                        {cfg.shortLabel}
+                      </span>
+                    </div>
+
+                    <p className="rb-serif mt-2.5 text-sm font-semibold leading-snug">
+                      {cfg.sample.title}
+                    </p>
+                    <p className={`mt-1 line-clamp-1 text-[11px] ${mutedText}`}>
+                      {cfg.soundLabel}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setUseMoodTheme(true);
+                      onQuickOpenBook(id);
+                    }}
+                    className="mt-3 w-full rounded-full border px-2.5 py-1.5 text-[11px] font-semibold transition hover:brightness-110"
+                    style={{
+                      borderColor: `${cfg.accentHex}65`,
+                      color: isSelected ? "#FFFFFF" : cfg.accentHex,
+                      backgroundColor: isSelected
+                        ? cfg.accentHex
+                        : `${cfg.accentHex}14`,
+                    }}
+                  >
+                    Read now &rarr;
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
         {/* HERO: Centered Editorial Headline + Animated Pipeline Stage */}
-        <section className="mx-auto max-w-5xl px-4 pb-16 pt-14 text-center sm:px-6 sm:pt-20">
+        <section className="mx-auto max-w-5xl px-4 pb-16 pt-12 text-center sm:px-6 sm:pt-16">
           <div className="rb-fade-up inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-[11px] font-semibold tracking-wide backdrop-blur-sm"
             style={{
               borderColor: `${accent}35`,
