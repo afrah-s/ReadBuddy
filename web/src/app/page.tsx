@@ -1197,22 +1197,15 @@ export default function HomePage() {
 
   if (view === "login") {
     return (
-      <div
-        className={`relative min-h-screen transition-colors duration-700 ${activeMood.shellClass}`}
-      >
-        <AtmosphereBackdrop mood={mood} isAudioPlaying={isAmbientPlaying} />
-        <div className="relative z-10">
-          <LoginLanding
-            mood={mood}
-            language={language}
-            isAmbientPlaying={isAmbientPlaying}
-            onSelectMood={handleSelectMood}
-            onSelectLanguage={setLanguage}
-            onPreviewCue={handlePreviewCue}
-            onSignIn={handleSignIn}
-          />
-        </div>
-      </div>
+      <LoginLanding
+        mood={mood}
+        language={language}
+        isAmbientPlaying={isAmbientPlaying}
+        onSelectMood={handleSelectMood}
+        onSelectLanguage={setLanguage}
+        onPreviewCue={handlePreviewCue}
+        onSignIn={handleSignIn}
+      />
     );
   }
 

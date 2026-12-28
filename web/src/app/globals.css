@@ -213,6 +213,166 @@ body {
   animation: rbWave 0.9s ease-in-out infinite;
 }
 
+/* Wispr Flow-inspired editorial motion system */
+@keyframes rbWordRise {
+  0% {
+    opacity: 0;
+    transform: translateY(105%) rotate(1.5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) rotate(0deg);
+  }
+}
+
+.rb-word-in {
+  display: inline-block;
+  opacity: 0;
+  animation: rbWordRise 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes rbFadeUp {
+  0% {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.rb-fade-up {
+  opacity: 0;
+  animation: rbFadeUp 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes rbBeamFlow {
+  0% {
+    stroke-dashoffset: 64;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.rb-beam-flow {
+  stroke-dasharray: 10 8;
+  animation: rbBeamFlow 1.8s linear infinite;
+}
+
+@keyframes rbFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+.rb-float {
+  animation: rbFloat 5.2s ease-in-out infinite;
+}
+
+@keyframes rbFloatSlow {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(-0.6deg);
+  }
+  50% {
+    transform: translateY(-5px) rotate(0.6deg);
+  }
+}
+
+.rb-float-slow {
+  animation: rbFloatSlow 6.6s ease-in-out infinite;
+}
+
+@keyframes rbMarquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.rb-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: rbMarquee 30s linear infinite;
+}
+
+.rb-marquee:hover .rb-marquee-track {
+  animation-play-state: paused;
+}
+
+@keyframes rbScanSweep {
+  0%,
+  100% {
+    top: 8%;
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.95;
+  }
+  85% {
+    opacity: 0.95;
+  }
+  100% {
+    top: 90%;
+    opacity: 0;
+  }
+}
+
+.rb-scan-line {
+  animation: rbScanSweep 3.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes rbCursorBlink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.rb-cursor {
+  animation: rbCursorBlink 0.95s step-end infinite;
+}
+
+@keyframes rbPulseRing {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.65;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+.rb-pulse-ring {
+  animation: rbPulseRing 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.rb-reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  transition:
+    opacity 0.75s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.75s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.rb-reveal-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rb-page-next,
   .rb-page-prev,
@@ -224,7 +384,23 @@ body {
   .rb-eyes,
   .rb-eyes-active,
   .rb-kinetic,
-  .rb-wave-bar {
+  .rb-wave-bar,
+  .rb-word-in,
+  .rb-fade-up,
+  .rb-beam-flow,
+  .rb-float,
+  .rb-float-slow,
+  .rb-marquee-track,
+  .rb-scan-line,
+  .rb-cursor,
+  .rb-pulse-ring {
     animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .rb-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
   }
 }
