@@ -2,6 +2,7 @@
 
 :root {
   --font-display: "Cinzel", Georgia, "Times New Roman", serif;
+  --font-fraunces: "Fraunces", "EB Garamond", Georgia, serif;
   --font-serif: "EB Garamond", Georgia, "Times New Roman", serif;
   --font-sans: "Inter", system-ui, -apple-system, sans-serif;
 }
@@ -15,8 +16,59 @@ body {
   font-family: var(--font-display);
 }
 
+.rb-fraunces {
+  font-family: var(--font-fraunces);
+}
+
 .rb-serif {
   font-family: var(--font-serif);
+}
+
+.rb-arch-hatch {
+  background-image: repeating-linear-gradient(
+    -68deg,
+    rgba(255, 255, 255, 0.08) 0px,
+    rgba(255, 255, 255, 0.08) 1px,
+    transparent 1px,
+    transparent 24px
+  );
+}
+
+@keyframes rbCandleFlame {
+  0%,
+  100% {
+    transform: scale(1, 1) rotate(-1.5deg);
+    opacity: 0.95;
+  }
+  50% {
+    transform: scale(1.06, 1.1) rotate(2deg);
+    opacity: 1;
+  }
+}
+
+.rb-flame {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: rbCandleFlame 2.2s ease-in-out infinite;
+}
+
+@keyframes rbSteamRise {
+  0% {
+    transform: translateY(3px);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translateY(-4px);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(3px);
+    opacity: 0.35;
+  }
+}
+
+.rb-steam {
+  animation: rbSteamRise 3.2s ease-in-out infinite;
 }
 
 /* 3D Open-Book Page Turn */
@@ -393,7 +445,9 @@ body {
   .rb-marquee-track,
   .rb-scan-line,
   .rb-cursor,
-  .rb-pulse-ring {
+  .rb-pulse-ring,
+  .rb-flame,
+  .rb-steam {
     animation: none !important;
     opacity: 1 !important;
     transform: none !important;

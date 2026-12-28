@@ -1,11 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent } from "react";
 
-import { AtmosphereBackdrop } from "@/components/AtmosphereBackdrop";
-import { BookArtwork, GenreIcon } from "@/components/BookArtwork";
 import { MOOD_ORDER, MOODS, type MoodId } from "@/lib/moods";
-import type { ReadingLanguage } from "@/lib/readingHistory";
+import {
+  formatRelativeTime,
+  type DashboardStats,
+  type ReadingLanguage,
+  type ReadingSession,
+} from "@/lib/readingHistory";
 
 const LANGUAGE_OPTIONS: Array<{ code: ReadingLanguage; label: string }> = [
   { code: "en", label: "English" },
@@ -13,143 +16,159 @@ const LANGUAGE_OPTIONS: Array<{ code: ReadingLanguage; label: string }> = [
   { code: "hi", label: "हिन्दी" },
 ];
 
-const ROTATING_WORDS = ["story", "chapter", "mystery", "emotion"];
-
-type DemoStage = "scan" | "explain" | "listen" | "quiz";
-
-const DEMO_STAGES: Array<{
-  id: DemoStage;
-  label: string;
-  chip: string;
-  caption: string;
-  outputTitle: string;
-  outputText: string;
-  meta: string;
-}> = [
-  {
-    id: "scan",
-    label: "Scan Page",
-    chip: "Document AI",
-    caption: "Snap a printed page — messy lighting turns into clean serif text.",
-    outputTitle: "Clean Extracted Page",
-    outputText:
-      "Every night at 2:14 a.m., someone knocked three times on the door of Apartment 4B. Before she could step back, the fourth knock came from inside the closet.",
-    meta: "JPG / PNG → Structured Markdown",
-  },
-  {
-    id: "explain",
-    label: "Explain Simply",
-    chip: "Sarvam 105B",
-    caption: "Instant 100–150 word explanation in plain spoken English, Kannada, or Hindi.",
-    outputTitle: "Simple Story Summary · ಕನ್ನಡ / हिन्दी",
-    outputText:
-      "ಆ ರಾತ್ರಿ 2:14 ಕ್ಕೆ ಬಾಗಿಲಿನ ಮೇಲೆ ಮೂರು ಬಾರಿ ಶಬ್ದ ಕೇಳಿಸಿತು. ಆದರೆ ನಾಲ್ಕನೇ ಶಬ್ದ ಹೊರಗಿನಿಂದಲ್ಲ, ಕಪಾಟಿನ ಒಳಗಿನಿಂದ ಬಂತು.",
-    meta: "Grounded strictly to your book page",
-  },
-  {
-    id: "listen",
-    label: "Read With Music",
-    chip: "Bulbul v4 Flash",
-    caption: "Expressive storytelling voice synced with live procedural ambient soundscapes.",
-    outputTitle: "Now Playing · Horror Mood",
-    outputText:
-      "“चौथी दस्तक बाहर से नहीं, अलमारी के अंदर से आई थी।” — slow dramatic narration with eerie wind & muffled knock cues.",
-    meta: "5 mood voices · Web Audio engine",
-  },
-  {
-    id: "quiz",
-    label: "Quiz & Proof",
-    chip: "Verified JSON",
-    caption: "Test understanding with 3 questions backed by the exact English proof line.",
-    outputTitle: "Question 1 of 3 · Verified",
-    outputText:
-      "Correct! Proof from page: “It did not come from the hallway. It came from inside the bedroom closet right behind her.”",
-    meta: "Exact sentence verified in backend",
-  },
-];
-
-const LANGUAGE_PREVIEWS: Record<
-  ReadingLanguage,
-  { tag: string; headline: string; body: string }
+// Rich jewel-tone palette matching the reference mockup
+const MOOD_CARD_THEMES: Record<
+  MoodId,
+  { bg: string; orb: string; archTop: string; archBottom: string }
 > = {
-  en: {
-    tag: "English · Original & Simplified",
-    headline: "Read the book as it is — or simply.",
-    body: "“The fourth knock didn't come from the hallway. It came from inside the bedroom closet right behind her.”",
+  horror: {
+    bg: "linear-gradient(155deg, #5e1d26 0%, #3d1117 100%)",
+    orb: "rgba(255, 195, 190, 0.14)",
+    archTop: "#3d2232",
+    archBottom: "#5c1d26",
   },
-  kn: {
-    tag: "ಕನ್ನಡ · Natural Spoken Kannada",
-    headline: "ಪುಸ್ತಕದ ಕಥೆಯನ್ನು ನಿಮಗೆ ಹತ್ತಿರದ ಭಾಷೆಯಲ್ಲಿ ಕೇಳಿ.",
-    body: "“ನಾಲ್ಕನೇ ಬಾಗಿಲು ತಟ್ಟುವ ಶಬ್ದ ಹೊರಗಿನಿಂದಲ್ಲ, ಅವಳ ಹಿಂದಿದ್ದ ಕಪಾಟಿನ ಒಳಗಿನಿಂದ ಬಂತು.”",
+  mystery: {
+    bg: "linear-gradient(155deg, #3c2f7a 0%, #261d52 100%)",
+    orb: "rgba(196, 181, 253, 0.16)",
+    archTop: "#27335c",
+    archBottom: "#3a2868",
   },
-  hi: {
-    tag: "हिन्दी · Expressive Hindi Narration",
-    headline: "हर पन्ने की कहानी को महसूस करते हुए सुनें।",
-    body: "“चौथी दस्तक बाहर गलियारे से नहीं, बल्कि उसके ठीक पीछे अलमारी के अंदर से आई थी।”",
+  adventure: {
+    bg: "linear-gradient(155deg, #8b5e16 0%, #5b3c0b 100%)",
+    orb: "rgba(253, 224, 71, 0.15)",
+    archTop: "#2d4c54",
+    archBottom: "#7c5216",
+  },
+  warm: {
+    bg: "linear-gradient(155deg, #a25236 0%, #6f331f 100%)",
+    orb: "rgba(255, 220, 195, 0.18)",
+    archTop: "#3a4668",
+    archBottom: "#8f4e39",
+  },
+  calm: {
+    bg: "linear-gradient(155deg, #1d6d50 0%, #124835 100%)",
+    orb: "rgba(167, 243, 208, 0.16)",
+    archTop: "#2a4a5e",
+    archBottom: "#1d6349",
   },
 };
 
-const MARQUEE_ITEMS = [
-  "Sarvam Document AI",
-  "Bulbul v4 Flash Voices",
-  "Saaras v4 Code-Mix STT",
-  "Sarvam 105B Reasoning-Free JSON",
-  "English · ಕನ್ನಡ · हिन्दी",
-  "3D Curled Page Turns",
-  "Live Ambient Soundscapes",
-  "Verbatim Quiz Proof",
+const EQUALIZER_HEIGHTS = [
+  0.42, 0.65, 0.85, 0.55, 0.92, 0.48, 0.72, 0.6, 0.95, 0.52, 0.78, 0.45,
+  0.88, 0.64, 0.5, 0.9, 0.58, 0.75, 0.42, 0.84, 0.62, 0.7, 0.94, 0.46,
+  0.8, 0.54, 0.72, 0.88, 0.5, 0.68, 0.82, 0.44, 0.76, 0.56, 0.62, 0.48,
 ];
 
-function Reveal({
-  children,
-  className = "",
-  delayMs = 0,
-}: {
-  children: ReactNode;
-  className?: string;
-  delayMs?: number;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
+function ArchScene({ mood, isPlaying }: { mood: MoodId; isPlaying: boolean }) {
+  if (mood === "warm") {
+    return (
+      <svg viewBox="0 0 360 210" className="h-44 w-full sm:h-52" aria-hidden="true">
+        {/* Two candles */}
+        <rect x="86" y="88" width="24" height="94" rx="5" fill="#f2eadc" />
+        <rect x="122" y="66" width="28" height="116" rx="6" fill="#e9decb" />
+        <line x1="98" y1="88" x2="98" y2="79" stroke="#2c243b" strokeWidth="2.5" strokeLinecap="round" />
+        <line x1="136" y1="66" x2="136" y2="56" stroke="#2c243b" strokeWidth="2.5" strokeLinecap="round" />
+        <path
+          d="M98 54 C105 64 107 72 98 80 C89 72 91 64 98 54 Z"
+          fill="#ffb347"
+          className="rb-flame"
+        />
+        <path
+          d="M136 28 C144 40 146 50 136 58 C126 50 128 40 136 28 Z"
+          fill="#ffba52"
+          className="rb-flame"
+          style={{ animationDelay: "0.4s" }}
+        />
 
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    if (typeof IntersectionObserver === "undefined") {
-      setVisible(true);
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0]?.isIntersecting) {
-          setVisible(true);
-          observer.disconnect();
-        }
-      },
-      { threshold: 0.14 }
+        {/* Two cups of cardamom tea + rising steam */}
+        <g className={isPlaying ? "rb-steam" : ""} stroke="#f3e9d9" strokeWidth="3.5" fill="none" strokeLinecap="round" strokeDasharray="10 8">
+          <path d="M198 30 C190 48 206 60 198 82" />
+          <path d="M214 24 C224 44 206 58 216 80" />
+          <path d="M232 34 C242 52 226 66 234 86" />
+        </g>
+
+        {/* Larger cup */}
+        <path d="M180 100 L248 100 L244 134 C242 148 230 156 214 156 C198 156 186 148 184 134 Z" fill="#dfab8c" />
+        <rect x="176" y="96" width="76" height="8" rx="4" fill="#f3e9d9" />
+        <path d="M244 108 C258 108 258 134 242 134" fill="none" stroke="#f3e9d9" strokeWidth="4" />
+
+        {/* Smaller cup */}
+        <path d="M262 126 L308 126 L305 148 C303 158 295 164 285 164 C275 164 267 158 265 148 Z" fill="#d8a283" />
+        <rect x="259" y="122" width="52" height="7" rx="3.5" fill="#f3e9d9" />
+      </svg>
     );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
+  }
+
+  if (mood === "horror") {
+    return (
+      <svg viewBox="0 0 360 210" className="h-44 w-full sm:h-52" aria-hidden="true">
+        <polygon points="90,26 270,26 232,175 128,175" fill="#180d14" opacity="0.65" />
+        <rect x="148" y="48" width="64" height="127" rx="6" fill="#0d080c" stroke="#9e3d4c" strokeWidth="2.5" />
+        <line x1="180" y1="48" x2="180" y2="175" stroke="#5e1d26" strokeWidth="2" />
+        <ellipse cx="180" cy="40" rx="52" ry="18" fill="#ffb347" opacity="0.18" className="rb-flame" />
+        <g className={isPlaying ? "rb-eyes-active" : "rb-eyes"}>
+          <ellipse cx="169" cy="106" rx="5" ry="2.2" fill="#ff9e8a" />
+          <ellipse cx="191" cy="106" rx="5" ry="2.2" fill="#ff9e8a" />
+        </g>
+        <rect x="100" y="92" width="18" height="83" rx="4" fill="#f2eadc" opacity="0.88" />
+        <path d="M109 64 C115 74 117 82 109 90 C101 82 103 74 109 64 Z" fill="#ffb347" className="rb-flame" />
+      </svg>
+    );
+  }
+
+  if (mood === "mystery") {
+    return (
+      <svg viewBox="0 0 360 210" className="h-44 w-full sm:h-52" aria-hidden="true">
+        <circle cx="180" cy="98" r="76" fill="#ffb84d" opacity="0.16" className="rb-flame" />
+        <rect x="176" y="128" width="8" height="58" rx="3" fill="#1e1b3e" />
+        <path d="M150 64 L210 64 L202 128 L158 128 Z" fill="#fde6b4" stroke="#f5e6cc" strokeWidth="3.5" strokeLinejoin="round" />
+        <path d="M142 64 L180 34 L218 64 Z" fill="#231c4e" stroke="#f5e6cc" strokeWidth="2.5" strokeLinejoin="round" />
+        <path d="M180 82 C188 94 189 104 180 112 C171 104 172 94 180 82 Z" fill="#ff9f43" className="rb-flame" />
+        <rect x="220" y="124" width="28" height="16" rx="3" fill="#e9decb" transform="rotate(-14 234 132)" />
+      </svg>
+    );
+  }
+
+  if (mood === "adventure") {
+    return (
+      <svg viewBox="0 0 360 210" className="h-44 w-full sm:h-52" aria-hidden="true">
+        <polygon points="48,184 128,84 206,184" fill="#1f3444" opacity="0.7" />
+        <polygon points="154,184 234,68 312,184" fill="#162836" opacity="0.85" />
+        <circle cx="180" cy="96" r="52" fill="#231f45" stroke="#ffbe55" strokeWidth="4" />
+        <circle cx="180" cy="96" r="41" fill="none" stroke="#f5e9d3" strokeWidth="1.5" strokeDasharray="4 6" opacity="0.65" />
+        <polygon points="180,54 190,96 180,104 170,96" fill="#ffb84d" />
+        <polygon points="180,138 190,96 180,88 170,96" fill="#f5e9d3" opacity="0.88" />
+      </svg>
+    );
+  }
 
   return (
-    <div
-      ref={ref}
-      className={`rb-reveal ${visible ? "rb-reveal-visible" : ""} ${className}`}
-      style={{ transitionDelay: `${delayMs}ms` }}
-    >
-      {children}
-    </div>
+    <svg viewBox="0 0 360 210" className="h-44 w-full sm:h-52" aria-hidden="true">
+      <circle cx="180" cy="92" r="76" fill="#a7f3d0" opacity="0.14" />
+      <path d="M88 164 L180 144 L272 164 L272 178 L180 158 L88 178 Z" fill="#143a2e" />
+      <path d="M96 156 L180 136 L180 68 L96 88 Z" fill="#f3eadb" />
+      <path d="M264 156 L180 136 L180 68 L264 88 Z" fill="#e6d8c3" />
+      <line x1="112" y1="106" x2="164" y2="94" stroke="#8ab5a4" strokeWidth="4" strokeLinecap="round" />
+      <line x1="112" y1="122" x2="164" y2="110" stroke="#8ab5a4" strokeWidth="4" strokeLinecap="round" />
+      <line x1="196" y1="94" x2="248" y2="106" stroke="#8ab5a4" strokeWidth="4" strokeLinecap="round" />
+      <line x1="196" y1="110" x2="248" y2="122" stroke="#8ab5a4" strokeWidth="4" strokeLinecap="round" />
+    </svg>
   );
 }
 
 interface LoginLandingProps {
   mood: MoodId;
   language: ReadingLanguage;
+  stats: DashboardStats;
+  sessions: ReadingSession[];
   isAmbientPlaying: boolean;
   onSelectMood: (nextMood: MoodId) => void;
   onSelectLanguage: (nextLang: ReadingLanguage) => void;
-  onPreviewCue: () => void;
+  onToggleAmbient: () => void;
+  onQuickOpenBook: (targetMood: MoodId) => void;
+  onOpenSession: (session: ReadingSession) => void;
+  onTakePhoto: () => void;
+  onChooseFile: () => void;
   onSignIn: (input: {
     name: string;
     email?: string;
@@ -162,101 +181,45 @@ interface LoginLandingProps {
 export function LoginLanding({
   mood,
   language,
+  stats,
+  sessions,
   isAmbientPlaying,
   onSelectMood,
   onSelectLanguage,
-  onPreviewCue,
+  onToggleAmbient,
+  onQuickOpenBook,
+  onOpenSession,
+  onTakePhoto,
+  onChooseFile,
   onSignIn,
 }: LoginLandingProps) {
-  // Start in Wispr Flow's calm luxury editorial cream palette by default;
-  // tapping any mood pill morphs the whole experience live into that genre.
-  const [useMoodTheme, setUseMoodTheme] = useState(false);
-  const [wordIdx, setWordIdx] = useState(0);
-  const [stageIdx, setStageIdx] = useState(0);
-  const [typedLen, setTypedLen] = useState(0);
+  const [featuredMood, setFeaturedMood] = useState<MoodId>("warm");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const signInRef = useRef<HTMLElement>(null);
 
-  const activeMood = MOODS[mood];
-  const isDark = useMoodTheme && activeMood.isDark;
-  const stage = DEMO_STAGES[stageIdx];
-  const langPreview = LANGUAGE_PREVIEWS[language];
+  const featured = MOODS[featuredMood];
+  const archTheme = MOOD_CARD_THEMES[featuredMood];
+  const latestSession = sessions[0] ?? null;
 
-  // Accent palette: botanical forest + soft lavender in editorial mode (Wispr Flow aesthetic)
-  const accent = useMoodTheme ? activeMood.accentHex : "#1D4D3E";
-  const secondaryAccent = useMoodTheme ? activeMood.accentHex : "#7C3AED";
-  const pageBg = useMoodTheme
-    ? activeMood.shellClass
-    : "bg-[#FAF7F0] text-[#171614]";
-  const surfaceCard = useMoodTheme
-    ? activeMood.cardClass
-    : "bg-white/90 border-[#E5DFD3] text-[#171614] shadow-[0_24px_70px_-32px_rgba(23,22,20,0.18)]";
-  const softCard = useMoodTheme
-    ? activeMood.subtleCardClass
-    : "bg-[#F3EFE6]/90 border-[#E5DFD3] text-[#2A2825]";
-  const mutedText = useMoodTheme
-    ? activeMood.mutedTextClass
-    : "text-[#635F56]";
-  const primaryBtn = useMoodTheme
-    ? activeMood.buttonPrimaryClass
-    : "bg-[#171614] hover:bg-[#1D4D3E] text-[#FAF7F0] shadow-[0_12px_28px_-10px_rgba(23,22,20,0.45)]";
-  const secondaryBtn = useMoodTheme
-    ? activeMood.buttonSecondaryClass
-    : "bg-white hover:bg-[#F3EFE6] border-[#D8D1C4] text-[#171614]";
-  const pillBorder = useMoodTheme ? activeMood.borderClass : "border-[#E3DDD0]";
-  const inputCls = isDark
-    ? "border-white/15 bg-black/35 text-white placeholder:text-white/40 focus:border-white/45"
-    : "border-[#D6CFC2] bg-[#FCFBF7] text-[#171614] placeholder:text-[#969084] focus:border-[#1D4D3E]";
+  // Donut progress ring math (radius = 28 -> circumference ≈ 175.93)
+  const accuracy = stats.quizAccuracy ?? 85;
+  const hasRealAccuracy = stats.quizAccuracy !== null;
+  const ringRadius = 28;
+  const ringCirc = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCirc * (1 - Math.max(0, Math.min(100, hasRealAccuracy ? accuracy : 0)) / 100);
 
-  // Rotate hero italic word every 2.8s
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      setWordIdx((i) => (i + 1) % ROTATING_WORDS.length);
-    }, 2800);
-    return () => window.clearInterval(id);
-  }, []);
-
-  // Auto-cycle live workflow stage every 4.6s
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      setStageIdx((i) => (i + 1) % DEMO_STAGES.length);
-    }, 4600);
-    return () => window.clearInterval(id);
-  }, []);
-
-  // Smooth typewriter reveal whenever stage changes
-  useEffect(() => {
-    setTypedLen(0);
-    const fullLen = stage.outputText.length;
-    const step = Math.max(1, Math.ceil(fullLen / 46));
-    const timer = window.setInterval(() => {
-      setTypedLen((prev) => {
-        if (prev >= fullLen) {
-          window.clearInterval(timer);
-          return fullLen;
-        }
-        return Math.min(fullLen, prev + step);
-      });
-    }, 32);
-    return () => window.clearInterval(timer);
-  }, [stage.outputText]);
-
-  function handlePickMood(nextMood: MoodId) {
-    setUseMoodTheme(true);
-    onSelectMood(nextMood);
-  }
-
-  function scrollToSignIn() {
-    signInRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  function handleSelectMoodCard(id: MoodId) {
+    setFeaturedMood(id);
+    onSelectMood(id);
   }
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     const trimmedName = name.trim();
     if (!trimmedName) {
-      setFormError("Please enter your name, or tap Continue as Guest below.");
+      setFormError("Please enter your name, or tap Continue as Guest.");
       return;
     }
     const trimmedEmail = email.trim();
@@ -269,7 +232,7 @@ export function LoginLanding({
       name: trimmedName,
       email: trimmedEmail || undefined,
       preferredLanguage: language,
-      favoriteMood: mood,
+      favoriteMood: featuredMood,
       isGuest: false,
     });
   }
@@ -279,701 +242,478 @@ export function LoginLanding({
     onSignIn({
       name: "Guest Reader",
       preferredLanguage: language,
-      favoriteMood: mood,
+      favoriteMood: featuredMood,
       isGuest: true,
     });
   }
 
   return (
-    <div
-      className={`relative min-h-screen transition-colors duration-700 ${pageBg}`}
-    >
-      {/* Background atmosphere */}
-      {useMoodTheme ? (
-        <AtmosphereBackdrop mood={mood} isAudioPlaying={isAmbientPlaying} />
-      ) : (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
-        >
-          <div className="rb-smoke absolute -left-24 -top-24 h-[34rem] w-[34rem] rounded-full bg-[radial-gradient(circle,rgba(196,181,253,0.34),transparent_68%)] blur-3xl" />
-          <div className="rb-smoke-alt absolute right-[-6rem] top-1/4 h-[32rem] w-[32rem] rounded-full bg-[radial-gradient(circle,rgba(167,243,208,0.32),transparent_68%)] blur-3xl" />
-          <div className="absolute bottom-[-8rem] left-1/3 h-[26rem] w-[26rem] rounded-full bg-[radial-gradient(circle,rgba(253,230,138,0.28),transparent_68%)] blur-3xl" />
+    <div className="min-h-screen bg-[#121026] text-[#F5E9D3]">
+      {/* Subtle Minimal Header */}
+      <header className="mx-auto flex max-w-6xl items-center justify-between px-5 pt-5 sm:px-8">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#FFB84D] text-[#181633] font-bold text-sm">
+            R
+          </span>
+          <span className="rb-fraunces text-lg font-bold tracking-tight text-[#F5E9D3]">
+            ReadBuddy
+          </span>
         </div>
-      )}
 
-      {/* Floating Editorial Top Pill Navbar (Wispr Flow style) */}
-      <div className="sticky top-3 z-30 px-4">
-        <header
-          className={`mx-auto flex max-w-5xl items-center justify-between gap-3 rounded-full border px-4 py-2.5 backdrop-blur-xl transition-colors duration-500 ${
-            isDark
-              ? "border-white/15 bg-black/55"
-              : "border-[#E3DDD0] bg-[#FAF7F0]/80 shadow-[0_8px_30px_-14px_rgba(23,22,20,0.16)]"
-          }`}
-        >
-          <a href="#top" className="flex items-center gap-2.5">
-            <span
-              className="flex h-8 w-8 items-center justify-center rounded-full text-white"
-              style={{ backgroundColor: accent }}
-            >
-              <span className="flex h-3.5 items-end gap-[2px]">
-                <span className="rb-wave-bar h-full w-[2.5px] rounded-full bg-white" />
-                <span
-                  className="rb-wave-bar h-full w-[2.5px] rounded-full bg-white"
-                  style={{ animationDelay: "0.2s" }}
-                />
-                <span
-                  className="rb-wave-bar h-full w-[2.5px] rounded-full bg-white"
-                  style={{ animationDelay: "0.4s" }}
-                />
-              </span>
-            </span>
-            <span className="rb-serif text-lg font-semibold tracking-tight">
-              ReadBuddy
-            </span>
-          </a>
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() =>
+              signInRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+            }
+            className="rounded-full bg-[#211E44] px-4 py-2 text-xs font-semibold text-[#F5E9D3] transition hover:bg-[#2C2859]"
+          >
+            Sign in
+          </button>
+          <button
+            type="button"
+            onClick={handleGuest}
+            className="rounded-full bg-[#FFB84D] px-4 py-2 text-xs font-semibold text-[#181633] transition hover:bg-[#FFC76F]"
+          >
+            Enter as Guest
+          </button>
+        </div>
+      </header>
 
-          <nav className={`hidden items-center gap-6 text-xs font-medium md:flex ${mutedText}`}>
-            <a href="#how-it-works" className="transition hover:opacity-100">
-              How it works
-            </a>
-            <a href="#moods" className="transition hover:opacity-100">
-              Moods
-            </a>
-            <a href="#sign-in" className="transition hover:opacity-100">
-              Sign in
-            </a>
-          </nav>
+      <main className="mx-auto max-w-6xl px-5 pb-16 pt-10 sm:px-8 sm:pt-12">
+        {/* HERO: Matching Reference Composition */}
+        <section className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
+          {/* Left Column */}
+          <div className="rb-fade-up lg:col-span-6">
+            <h1 className="rb-fraunces text-5xl font-bold leading-[1.03] tracking-[-0.02em] text-[#F5E9D3] sm:text-6xl lg:text-[4.6rem]">
+              Feel every
+              <br />
+              page
+            </h1>
 
-          <div className="flex items-center gap-2">
-            {useMoodTheme && (
+            <p className="mt-5 max-w-md text-base leading-relaxed text-[#C4BEE2] sm:text-[1.08rem]">
+              Photograph any English book page and step into its atmosphere:
+              narrated aloud with Sarvam voices, live ambient soundscapes, voice
+              recall, and grounded quizzes in English, Kannada, or Hindi.
+            </p>
+
+            <div className="mt-7 flex flex-wrap gap-3">
               <button
                 type="button"
-                onClick={() => setUseMoodTheme(false)}
-                className={`hidden rounded-full border px-3 py-1.5 text-[11px] font-semibold transition sm:inline-flex ${secondaryBtn}`}
+                onClick={onTakePhoto}
+                className="rounded-full bg-[#FFB84D] px-6 py-3 text-sm font-semibold text-[#181633] shadow-[0_10px_28px_-10px_rgba(255,184,77,0.65)] transition hover:bg-[#FFC66E] active:scale-[0.98]"
               >
-                Editorial look
+                Scan a Book Page
               </button>
-            )}
-            <button
-              type="button"
-              onClick={scrollToSignIn}
-              className={`rounded-full px-4 py-2 text-xs font-semibold transition active:scale-[0.97] ${primaryBtn}`}
-            >
-              Start Reading &rarr;
-            </button>
-          </div>
-        </header>
-      </div>
-
-      <main id="top" className="relative z-10">
-        {/* HERO: Centered Editorial Headline + Animated Pipeline Stage */}
-        <section className="mx-auto max-w-5xl px-4 pb-16 pt-14 text-center sm:px-6 sm:pt-20">
-          <div className="rb-fade-up inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-[11px] font-semibold tracking-wide backdrop-blur-sm"
-            style={{
-              borderColor: `${accent}35`,
-              backgroundColor: isDark ? "rgba(255,255,255,0.06)" : "rgba(255,255,255,0.75)",
-              color: isDark ? activeMood.accentHex : accent,
-            }}
-          >
-            <span className="relative flex h-2 w-2">
-              <span
-                className="rb-pulse-ring absolute inline-flex h-full w-full rounded-full"
-                style={{ backgroundColor: accent }}
-              />
-              <span
-                className="relative inline-flex h-2 w-2 rounded-full"
-                style={{ backgroundColor: accent }}
-              />
-            </span>
-            Built for Sarvam Year-End Hackathon · Read More Books
-          </div>
-
-          <h1 className="rb-serif mx-auto mt-6 max-w-3xl text-5xl font-normal leading-[1.06] tracking-[-0.025em] sm:text-6xl lg:text-[4.6rem]">
-            <span className="block overflow-hidden pb-1">
-              <span className="rb-word-in" style={{ animationDelay: "0.06s" }}>
-                Don&apos;t just read pages.
-              </span>
-            </span>
-            <span className="block overflow-hidden pb-2">
-              <span className="rb-word-in" style={{ animationDelay: "0.18s" }}>
-                Feel every{" "}
-                <em
-                  key={ROTATING_WORDS[wordIdx]}
-                  className="rb-word-in font-medium italic"
-                  style={{
-                    color: secondaryAccent,
-                    animationDelay: "0.04s",
-                  }}
-                >
-                  {ROTATING_WORDS[wordIdx]}
-                </em>
-                .
-              </span>
-            </span>
-          </h1>
-
-          <p
-            className={`rb-fade-up mx-auto mt-5 max-w-xl text-base leading-relaxed sm:text-lg ${mutedText}`}
-            style={{ animationDelay: "0.32s" }}
-          >
-            Snap any English book page. Hear it narrated with real emotion and
-            ambient soundscapes in English, Kannada, or Hindi — then speak back
-            what you remember and pass a proof-backed quiz.
-          </p>
-
-          <div
-            className="rb-fade-up mt-8 flex flex-wrap items-center justify-center gap-3"
-            style={{ animationDelay: "0.42s" }}
-          >
-            <button
-              type="button"
-              onClick={scrollToSignIn}
-              className={`rounded-full px-6 py-3.5 text-sm font-semibold transition active:scale-[0.98] ${primaryBtn}`}
-            >
-              Sign in &amp; open studio
-            </button>
-            <button
-              type="button"
-              onClick={handleGuest}
-              className={`rounded-full border px-6 py-3.5 text-sm font-semibold transition active:scale-[0.98] ${secondaryBtn}`}
-            >
-              Try as Guest &rarr;
-            </button>
-          </div>
-
-          {/* Signature Animated Product Flow Stage (Wispr Flow-inspired!) */}
-          <div
-            className={`rb-fade-up mx-auto mt-14 max-w-4xl rounded-[2rem] border p-5 text-left backdrop-blur-md sm:p-7 ${surfaceCard}`}
-            style={{ animationDelay: "0.52s" }}
-          >
-            {/* Stage selector pill bar */}
-            <div className="mb-6 flex flex-wrap items-center justify-center gap-2">
-              {DEMO_STAGES.map((item, idx) => {
-                const active = idx === stageIdx;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setStageIdx(idx)}
-                    className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
-                      active ? primaryBtn : secondaryBtn
-                    }`}
-                  >
-                    {idx + 1}. {item.label}
-                  </button>
-                );
-              })}
+              <button
+                type="button"
+                onClick={onChooseFile}
+                className="rounded-full bg-[#211E44] px-6 py-3 text-sm font-semibold text-[#F5E9D3] transition hover:bg-[#2C285A] active:scale-[0.98]"
+              >
+                Upload Photo / PNG
+              </button>
             </div>
 
-            {/* Flow grid: Source Page -> Animated SVG Beam + Floating Engine Pill -> Live Output */}
-            <div className="grid items-center gap-4 lg:grid-cols-12">
-              {/* Left: Minimalist Book Page Card */}
-              <div
-                className={`rb-float-slow relative overflow-hidden rounded-2xl border p-4 lg:col-span-4 ${softCard}`}
+            <div className="mt-3">
+              <button
+                type="button"
+                onClick={() =>
+                  latestSession
+                    ? onOpenSession(latestSession)
+                    : onQuickOpenBook("horror")
+                }
+                className="rounded-full bg-[#1E1B3F] px-6 py-3 text-sm font-semibold text-[#F5E9D3] transition hover:bg-[#292554] active:scale-[0.98]"
               >
-                <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider opacity-65">
-                  <span>Book Page · EN</span>
-                  <span>p. 48</span>
-                </div>
-                <div className="relative mt-3 space-y-2">
-                  {stage.id === "scan" && (
-                    <div
-                      aria-hidden="true"
-                      className="rb-scan-line pointer-events-none absolute inset-x-0 h-[2px] rounded-full"
-                      style={{
-                        backgroundColor: secondaryAccent,
-                        boxShadow: `0 0 14px ${secondaryAccent}`,
-                      }}
-                    />
-                  )}
-                  <p className="rb-serif text-sm font-semibold">
-                    The Fourth Knock
-                  </p>
-                  <p className={`rb-serif text-xs leading-relaxed ${mutedText}`}>
-                    Every night at 2:14 a.m., someone knocked three times on
-                    Apartment 4B. Before she could step back, the fourth knock
-                    came from inside the closet behind her.
-                  </p>
-                </div>
-              </div>
-
-              {/* Center: Animated SVG Flow Beam + Floating Sarvam Pill */}
-              <div className="flex flex-col items-center justify-center py-2 lg:col-span-3">
-                <svg
-                  viewBox="0 0 180 34"
-                  className="hidden h-7 w-full lg:block"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M4 17 C 48 2, 132 32, 176 17"
-                    fill="none"
-                    stroke={isDark ? "rgba(255,255,255,0.16)" : "rgba(23,22,20,0.14)"}
-                    strokeWidth="2"
-                  />
-                  <path
-                    d="M4 17 C 48 2, 132 32, 176 17"
-                    fill="none"
-                    stroke={secondaryAccent}
-                    strokeWidth="2.2"
-                    className="rb-beam-flow"
-                  />
-                </svg>
-
-                <div
-                  className="rb-float inline-flex items-center gap-2.5 rounded-full px-4 py-2 text-xs font-semibold text-white shadow-xl"
-                  style={{
-                    backgroundColor: isDark ? activeMood.accentHex : "#171614",
-                    boxShadow: `0 12px 30px -10px ${secondaryAccent}99`,
-                  }}
-                >
-                  <span className="flex h-3.5 items-end gap-[2px]">
-                    {[0, 1, 2, 3].map((bar) => (
-                      <span
-                        key={bar}
-                        className="rb-wave-bar h-full w-[2.5px] rounded-full bg-white"
-                        style={{ animationDelay: `${bar * 0.14}s` }}
-                      />
-                    ))}
-                  </span>
-                  <span>{stage.chip}</span>
-                </div>
-
-                <p className={`mt-2 text-center text-[11px] ${mutedText}`}>
-                  {stage.meta}
-                </p>
-              </div>
-
-              {/* Right: Live Streaming Output Card */}
-              <div
-                className={`rounded-2xl border p-4 lg:col-span-5 ${
-                  isDark
-                    ? "border-white/15 bg-black/40"
-                    : "border-[#E3DDD0] bg-[#FFFFFF]"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className="text-[11px] font-semibold"
-                    style={{ color: accent }}
-                  >
-                    {stage.outputTitle}
-                  </span>
-                  <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
-                    style={{
-                      backgroundColor: `${secondaryAccent}18`,
-                      color: secondaryAccent,
-                    }}
-                  >
-                    LIVE
-                  </span>
-                </div>
-
-                <p className="rb-serif mt-2.5 min-h-[4.4rem] text-sm leading-relaxed sm:text-[15px]">
-                  {stage.outputText.slice(0, typedLen)}
-                  <span
-                    aria-hidden="true"
-                    className="rb-cursor ml-0.5 inline-block h-4 w-[2px] align-middle"
-                    style={{ backgroundColor: secondaryAccent }}
-                  />
-                </p>
-
-                <p className={`mt-2 text-[11px] ${mutedText}`}>
-                  {stage.caption}
-                </p>
-              </div>
+                Continue reading:{" "}
+                {latestSession ? latestSession.title : "The Fourth Knock"}
+              </button>
             </div>
-          </div>
-        </section>
 
-        {/* Infinite Marquee Strip */}
-        <section
-          aria-label="Powered by"
-          className={`rb-marquee overflow-hidden border-y py-3.5 ${pillBorder} ${
-            isDark ? "bg-black/25" : "bg-[#F3EFE6]/70"
-          }`}
-        >
-          <div className="rb-marquee-track items-center gap-8 pr-8 text-xs font-semibold tracking-wider uppercase opacity-75">
-            {[...MARQUEE_ITEMS, ...MARQUEE_ITEMS].map((item, idx) => (
-              <span key={`${item}-${idx}`} className="flex items-center gap-8 whitespace-nowrap">
-                <span>{item}</span>
-                <span
-                  className="h-1.5 w-1.5 rounded-full"
-                  style={{ backgroundColor: accent }}
-                />
-              </span>
-            ))}
-          </div>
-        </section>
-
-        {/* Bento Feature Showcase (Scroll-Reveal) */}
-        <section
-          id="how-it-works"
-          className="mx-auto max-w-5xl px-4 py-16 sm:px-6 sm:py-22"
-        >
-          <Reveal className="mx-auto max-w-2xl text-center">
-            <p
-              className="text-xs font-semibold uppercase tracking-[0.18em]"
-              style={{ color: accent }}
-            >
-              How ReadBuddy Works
+            <p className="mt-6 text-xs font-medium tracking-wide text-[#FFB84D]/85">
+              Immersive soundscapes &nbsp;&middot;&nbsp; Sarvam narration
+              &nbsp;&middot;&nbsp; AI quizzes
             </p>
-            <h2 className="rb-serif mt-2.5 text-3xl font-normal leading-tight tracking-tight sm:text-5xl">
-              One photo in.{" "}
-              <em className="italic" style={{ color: secondaryAccent }}>
-                A living world out.
-              </em>
-            </h2>
-          </Reveal>
+          </div>
 
-          <div className="mt-10 grid gap-4 md:grid-cols-12">
-            <Reveal delayMs={40} className="md:col-span-7">
-              <div className={`h-full rounded-3xl border p-6 backdrop-blur-sm ${surfaceCard}`}>
-                <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: accent }}>
-                  01 · Capture &amp; Clean
-                </span>
-                <h3 className="rb-serif mt-1.5 text-2xl font-medium">
-                  From printed page to 3D book spread
-                </h3>
-                <p className={`mt-2 text-sm leading-relaxed ${mutedText}`}>
-                  Take a phone photo of any English book page. Sarvam Document
-                  AI extracts headings, paragraphs, and dialogue cleanly into a
-                  serif open book with 3D page-turn animations and paper rustle.
-                </p>
-                <div className={`mt-5 relative overflow-hidden rounded-2xl border p-4 ${softCard}`}>
+          {/* Right Column: Arched Illustration & Live Audio Equalizer Card */}
+          <div
+            className="rb-fade-up lg:col-span-6"
+            style={{ animationDelay: "0.12s" }}
+          >
+            <div
+              className="rb-arch-hatch relative mx-auto max-w-[30rem] overflow-hidden rounded-t-[999px] rounded-b-[2rem] px-6 pb-5 pt-10 shadow-[0_30px_90px_-30px_rgba(0,0,0,0.75)] transition-all duration-700"
+              style={{
+                background: `linear-gradient(175deg, ${archTheme.archTop} 0%, ${archTheme.archBottom} 100%)`,
+              }}
+            >
+              <div className="relative z-10">
+                <ArchScene mood={featuredMood} isPlaying={isAmbientPlaying} />
+              </div>
+
+              {/* Inset Player Bar */}
+              <div className="relative z-10 mt-2 rounded-2xl bg-[#171535]/95 p-4 backdrop-blur-md">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="rb-fraunces text-lg font-bold text-[#F5E9D3]">
+                      {featured.sample.title}
+                    </p>
+                    <p className="text-xs text-[#C4BEE2]">
+                      {featured.soundLabel}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onQuickOpenBook(featuredMood)}
+                    className="shrink-0 rounded-full border border-[#433E7A] px-3 py-1 text-[11px] font-semibold text-[#F5E9D3] transition hover:border-[#FFB84D] hover:text-[#FFB84D]"
+                  >
+                    Read &rarr;
+                  </button>
+                </div>
+
+                <div className="mt-3.5 flex items-center gap-3.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (mood !== featuredMood) {
+                        onSelectMood(featuredMood);
+                      }
+                      onToggleAmbient();
+                    }}
+                    className="shrink-0 rounded-full bg-[#2B2757] px-5 py-2 text-xs font-semibold text-[#F5E9D3] transition hover:bg-[#3A3573] active:scale-[0.97]"
+                  >
+                    {isAmbientPlaying ? "Pause" : "Play"}
+                  </button>
+
                   <div
                     aria-hidden="true"
-                    className="rb-scan-line pointer-events-none absolute inset-x-0 h-[2px]"
-                    style={{
-                      backgroundColor: accent,
-                      boxShadow: `0 0 12px ${accent}`,
-                    }}
-                  />
-                  <div className="grid grid-cols-3 gap-2 opacity-85">
-                    <div className="col-span-2 h-2.5 rounded bg-current opacity-20" />
-                    <div className="h-2.5 rounded bg-current opacity-10" />
-                    <div className="col-span-3 h-2 rounded bg-current opacity-15" />
-                    <div className="col-span-3 h-2 rounded bg-current opacity-15" />
-                    <div className="col-span-2 h-2 rounded bg-current opacity-10" />
-                  </div>
-                </div>
-              </div>
-            </Reveal>
-
-            <Reveal delayMs={120} className="md:col-span-5">
-              <div className={`h-full rounded-3xl border p-6 backdrop-blur-sm ${surfaceCard}`}>
-                <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: secondaryAccent }}>
-                  02 · Recall Aloud
-                </span>
-                <h3 className="rb-serif mt-1.5 text-2xl font-medium">
-                  Speak in your own words
-                </h3>
-                <p className={`mt-2 text-sm leading-relaxed ${mutedText}`}>
-                  Hit record and retell the page in English, Kannada, or Hindi
-                  (code-mixed speech works naturally with Saaras v4).
-                </p>
-                <div className={`mt-5 flex items-center gap-3 rounded-2xl border px-4 py-3 ${softCard}`}>
-                  <span className="relative flex h-3 w-3 shrink-0">
-                    <span className="rb-pulse-ring absolute inline-flex h-full w-full rounded-full bg-rose-500" />
-                    <span className="relative inline-flex h-3 w-3 rounded-full bg-rose-500" />
-                  </span>
-                  <div className="flex h-5 flex-1 items-end gap-1">
-                    {[0.3, 0.8, 0.5, 1, 0.65, 0.9, 0.4, 0.75, 0.5].map((h, i) => (
+                    className="flex h-6 flex-1 items-center gap-[3px] overflow-hidden"
+                  >
+                    {EQUALIZER_HEIGHTS.map((h, i) => (
                       <span
                         key={i}
-                        className="rb-wave-bar w-1.5 rounded-full"
+                        className={`w-[3px] rounded-full bg-[#FFB84D] transition-opacity ${
+                          isAmbientPlaying ? "rb-wave-bar opacity-100" : "opacity-65"
+                        }`}
                         style={{
-                          height: `${h * 100}%`,
-                          backgroundColor: secondaryAccent,
-                          animationDelay: `${i * 0.1}s`,
+                          height: `${Math.round(h * 100)}%`,
+                          animationDelay: `${(i % 7) * 0.11}s`,
+                          transformOrigin: "center",
                         }}
                       />
                     ))}
                   </div>
-                  <span className={`text-[11px] font-semibold tabular-nums ${mutedText}`}>
-                    0:14
-                  </span>
                 </div>
               </div>
-            </Reveal>
-
-            <Reveal delayMs={80} className="md:col-span-5">
-              <div className={`h-full rounded-3xl border p-6 backdrop-blur-sm ${surfaceCard}`}>
-                <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: accent }}>
-                  03 · Grounded Proof
-                </span>
-                <h3 className="rb-serif mt-1.5 text-2xl font-medium">
-                  Zero-hallucination quizzes
-                </h3>
-                <p className={`mt-2 text-sm leading-relaxed ${mutedText}`}>
-                  Every question must cite an exact English sentence verified
-                  against your page text in the backend.
-                </p>
-                <div className={`mt-4 rounded-2xl border p-3.5 text-xs ${softCard}`}>
-                  <p className="font-semibold text-emerald-600">
-                    ✓ Verified from page
-                  </p>
-                  <p className="rb-serif mt-1 italic opacity-90">
-                    &ldquo;It came from inside the bedroom closet right behind
-                    her.&rdquo;
-                  </p>
-                </div>
-              </div>
-            </Reveal>
-
-            <Reveal delayMs={160} className="md:col-span-7">
-              <div className={`h-full rounded-3xl border p-6 backdrop-blur-sm ${surfaceCard}`}>
-                <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: secondaryAccent }}>
-                  04 · Read While Listening
-                </span>
-                <h3 className="rb-serif mt-1.5 text-2xl font-medium">
-                  Three languages, one fluid studio
-                </h3>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {LANGUAGE_OPTIONS.map((opt) => {
-                    const active = language === opt.code;
-                    return (
-                      <button
-                        key={opt.code}
-                        type="button"
-                        onClick={() => onSelectLanguage(opt.code)}
-                        className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
-                          active ? primaryBtn : secondaryBtn
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className={`mt-4 rounded-2xl border p-4 ${softCard}`}>
-                  <p className="text-[11px] font-semibold" style={{ color: accent }}>
-                    {langPreview.tag}
-                  </p>
-                  <p className="rb-serif mt-1 text-base font-medium">
-                    {langPreview.headline}
-                  </p>
-                  <p className={`rb-serif mt-1.5 text-sm italic ${mutedText}`}>
-                    {langPreview.body}
-                  </p>
-                </div>
-              </div>
-            </Reveal>
+            </div>
           </div>
         </section>
 
-        {/* Live Interactive Mood Switcher Section */}
-        <section
-          id="moods"
-          className="mx-auto max-w-5xl px-4 pb-16 sm:px-6"
-        >
-          <Reveal className={`rounded-[2rem] border p-6 backdrop-blur-md sm:p-8 ${surfaceCard}`}>
-            <div className="grid items-center gap-8 lg:grid-cols-12">
-              <div className="lg:col-span-6">
-                <p
-                  className="text-xs font-semibold uppercase tracking-[0.18em]"
-                  style={{ color: accent }}
-                >
-                  Interactive Atmosphere
-                </p>
-                <h2 className="rb-serif mt-2 text-3xl font-normal leading-tight sm:text-4xl">
-                  Click a genre to transform this page right now.
-                </h2>
-                <p className={`mt-2.5 text-sm leading-relaxed ${mutedText}`}>
-                  Each genre pairs custom artwork, real-time Web Audio ambient
-                  soundscapes, and Sarvam Bulbul narration tone (like eerie
-                  whisper cadence for Horror).
-                </p>
+        {/* MIDDLE SECTION: Choose your mood and story */}
+        <section className="mt-14">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="rb-fraunces text-3xl font-bold tracking-tight text-[#F5E9D3] sm:text-4xl">
+              Choose your mood and story
+            </h2>
+            <button
+              type="button"
+              onClick={handleGuest}
+              className="rounded-full bg-[#211E44] px-5 py-2.5 text-xs font-semibold text-[#F5E9D3] transition hover:bg-[#2E295E]"
+            >
+              Open Full Library
+            </button>
+          </div>
 
-                <div className="mt-5 flex flex-wrap gap-2">
-                  {MOOD_ORDER.map((id) => {
-                    const cfg = MOODS[id];
-                    const active = useMoodTheme && mood === id;
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        onClick={() => handlePickMood(id)}
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold transition ${
-                          active ? primaryBtn : secondaryBtn
-                        }`}
-                      >
-                        <GenreIcon icon={cfg.icon} className="h-3.5 w-3.5" />
-                        {cfg.shortLabel}
-                      </button>
-                    );
-                  })}
-                </div>
-
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+            {MOOD_ORDER.map((id) => {
+              const cfg = MOODS[id];
+              const theme = MOOD_CARD_THEMES[id];
+              const isSelected = featuredMood === id;
+              return (
                 <button
+                  key={id}
                   type="button"
-                  onClick={() => {
-                    setUseMoodTheme(true);
-                    onPreviewCue();
-                  }}
-                  className={`mt-4 inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition ${secondaryBtn}`}
+                  onClick={() => handleSelectMoodCard(id)}
+                  onDoubleClick={() => onQuickOpenBook(id)}
+                  className={`group relative flex min-h-[9.5rem] flex-col justify-between overflow-hidden rounded-2xl p-4 text-left transition duration-300 hover:-translate-y-1 ${
+                    isSelected
+                      ? "ring-2 ring-[#F5E9D3] shadow-[0_18px_40px_-16px_rgba(0,0,0,0.65)]"
+                      : "ring-1 ring-white/10 hover:ring-white/30"
+                  }`}
+                  style={{ background: theme.bg }}
                 >
+                  {/* Large translucent corner circle from reference */}
                   <span
-                    className="h-2 w-2 rounded-full"
-                    style={{ backgroundColor: activeMood.accentHex }}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -right-5 -top-5 h-24 w-24 rounded-full transition duration-500 group-hover:scale-110"
+                    style={{ backgroundColor: theme.orb }}
                   />
-                  {activeMood.cueButtonLabel} ({activeMood.soundLabel})
-                </button>
-              </div>
 
-              <div className="lg:col-span-6">
-                <div className="rb-float-slow">
-                  <BookArtwork mood={mood} isPlaying={isAmbientPlaying} />
-                </div>
-              </div>
-            </div>
-          </Reveal>
+                  <div className="relative z-10">
+                    <p className="text-[11px] font-semibold text-white/80">
+                      {cfg.shortLabel}
+                    </p>
+                    <p className="rb-fraunces mt-1 text-lg font-bold leading-snug text-[#FBF3E4]">
+                      {cfg.sample.title}
+                    </p>
+                  </div>
+
+                  <p className="relative z-10 mt-3 text-[11px] text-white/80">
+                    {cfg.soundLabel}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
         </section>
 
-        {/* Reader Sign-In Section */}
+        {/* BOTTOM SECTION: Your reading hub (3 cards) */}
+        <section className="mt-14">
+          <h2 className="rb-fraunces mb-5 text-3xl font-bold tracking-tight text-[#F5E9D3] sm:text-4xl">
+            Your reading hub
+          </h2>
+
+          <div className="grid gap-5 md:grid-cols-3">
+            {/* Card 1: Scan and upload (dashed border) */}
+            <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-[#4D4788] bg-[#1A173B] px-6 py-10 text-center">
+              <h3 className="rb-fraunces text-2xl font-bold text-[#F5E9D3]">
+                Scan and upload
+              </h3>
+              <p className="mt-2 text-xs text-[#B9B3D9]">
+                Take a photo or upload a JPG / PNG
+              </p>
+              <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={onTakePhoto}
+                  className="rounded-full bg-[#FFB84D] px-5 py-2.5 text-xs font-semibold text-[#181633] transition hover:bg-[#FFC76F]"
+                >
+                  Take Photo
+                </button>
+                <button
+                  type="button"
+                  onClick={onChooseFile}
+                  className="rounded-full border border-[#4D4788] bg-transparent px-5 py-2.5 text-xs font-semibold text-[#F5E9D3] transition hover:border-[#F5E9D3]"
+                >
+                  Choose File
+                </button>
+              </div>
+            </div>
+
+            {/* Card 2: My reading stats (with golden SVG donut ring) */}
+            <div className="rounded-3xl bg-[#1A173B] p-6 sm:p-7">
+              <h3 className="rb-fraunces text-2xl font-bold text-[#F5E9D3]">
+                My reading stats
+              </h3>
+
+              <div className="mt-5 flex items-center gap-4">
+                <svg viewBox="0 0 72 72" className="h-[4.4rem] w-[4.4rem] shrink-0 -rotate-90">
+                  <circle
+                    cx="36"
+                    cy="36"
+                    r={ringRadius}
+                    fill="none"
+                    stroke="#2E2A5C"
+                    strokeWidth="8"
+                  />
+                  <circle
+                    cx="36"
+                    cy="36"
+                    r={ringRadius}
+                    fill="none"
+                    stroke="#FFB84D"
+                    strokeWidth="8"
+                    strokeLinecap="round"
+                    strokeDasharray={ringCirc}
+                    strokeDashoffset={ringOffset}
+                    className="transition-all duration-700"
+                  />
+                </svg>
+
+                <div>
+                  <p className="rb-fraunces text-3xl font-bold text-[#F5E9D3]">
+                    {hasRealAccuracy ? `${stats.quizAccuracy}%` : "—"}
+                  </p>
+                  <p className="text-xs text-[#C4BEE2]">Quiz accuracy</p>
+                </div>
+              </div>
+
+              <div className="mt-5 space-y-2 text-sm text-[#DDD8F2]">
+                <p>
+                  {stats.pagesRead}{" "}
+                  {stats.pagesRead === 1 ? "page" : "pages"} read
+                </p>
+                <p>
+                  {stats.streakDays}{" "}
+                  {stats.streakDays === 1 ? "day" : "days"} streak
+                </p>
+                <p>
+                  Favorite mood:{" "}
+                  {stats.topMood
+                    ? MOODS[stats.topMood].shortLabel
+                    : featured.shortLabel}
+                </p>
+              </div>
+            </div>
+
+            {/* Card 3: Recent sessions */}
+            <div className="rounded-3xl bg-[#1A173B] p-6 sm:p-7">
+              <h3 className="rb-fraunces text-2xl font-bold text-[#F5E9D3]">
+                Recent sessions
+              </h3>
+
+              <div className="mt-4 space-y-4">
+                {sessions.length > 0 ? (
+                  sessions.slice(0, 2).map((session) => (
+                    <div key={session.id}>
+                      <p className="text-sm font-semibold text-[#F5E9D3]">
+                        {session.title}
+                      </p>
+                      <p className="text-xs text-[#B9B3D9]">
+                        {MOODS[session.mood]?.shortLabel ?? "Story"},{" "}
+                        {formatRelativeTime(session.openedAt)}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => onOpenSession(session)}
+                        className="mt-2 w-full rounded-full border border-[#3E3970] px-4 py-2 text-xs font-semibold text-[#F5E9D3] transition hover:border-[#FFB84D] hover:text-[#FFB84D]"
+                      >
+                        Resume {session.title}
+                      </button>
+                    </div>
+                  ))
+                ) : (
+                  <>
+                    <div>
+                      <p className="text-sm font-semibold text-[#F5E9D3]">
+                        The Fourth Knock
+                      </p>
+                      <p className="text-xs text-[#B9B3D9]">
+                        Horror &middot; Sample story
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => onQuickOpenBook("horror")}
+                        className="mt-2 w-full rounded-full border border-[#3E3970] px-4 py-2 text-xs font-semibold text-[#F5E9D3] transition hover:border-[#FFB84D] hover:text-[#FFB84D]"
+                      >
+                        Open The Fourth Knock
+                      </button>
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold text-[#F5E9D3]">
+                        How Rivers Shape Valleys
+                      </p>
+                      <p className="text-xs text-[#B9B3D9]">
+                        Study &middot; Sample page
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => onQuickOpenBook("calm")}
+                        className="mt-2 w-full rounded-full border border-[#3E3970] px-4 py-2 text-xs font-semibold text-[#F5E9D3] transition hover:border-[#FFB84D] hover:text-[#FFB84D]"
+                      >
+                        Open How Rivers Shape Valleys
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Sleek Sign-In Strip Below the Hub */}
         <section
           id="sign-in"
           ref={signInRef}
-          className="mx-auto max-w-5xl scroll-mt-24 px-4 pb-20 sm:px-6"
+          className="mt-12 scroll-mt-12 rounded-3xl border border-[#302B5B] bg-[#1A173B]/90 p-6 sm:p-8"
         >
-          <Reveal className={`overflow-hidden rounded-[2rem] border p-6 backdrop-blur-md sm:p-10 ${surfaceCard}`}>
-            <div className="grid items-center gap-8 lg:grid-cols-12">
-              <div className="lg:col-span-6">
-                <p
-                  className="text-xs font-semibold uppercase tracking-[0.18em]"
-                  style={{ color: accent }}
-                >
-                  Begin Your First Chapter
-                </p>
-                <h2 className="rb-serif mt-2 text-3xl font-normal leading-tight sm:text-5xl">
-                  Step inside your reading studio.
-                </h2>
-                <p className={`mt-3 text-sm leading-relaxed sm:text-base ${mutedText}`}>
-                  Save your reading streak, quiz accuracy, and recent pages on
-                  this device — or jump straight in as a guest and experience{" "}
-                  <em>The Fourth Knock</em> in seconds.
-                </p>
-                <ul className={`mt-5 space-y-2 text-sm ${mutedText}`}>
-                  <li>✓ No credit card or setup needed</li>
-                  <li>✓ 5 sample stories built right in</li>
-                  <li>✓ Ready for Supabase cloud sync later</li>
-                </ul>
-              </div>
-
-              <div className="lg:col-span-6">
-                <form
-                  onSubmit={handleSubmit}
-                  className={`space-y-4 rounded-2xl border p-5 sm:p-6 ${softCard}`}
-                >
-                  <div>
-                    <label
-                      htmlFor="rb-reader-name"
-                      className="mb-1.5 block text-xs font-semibold"
-                    >
-                      Your name
-                    </label>
-                    <input
-                      id="rb-reader-name"
-                      type="text"
-                      value={name}
-                      onChange={(e) => {
-                        setName(e.target.value);
-                        if (formError) setFormError(null);
-                      }}
-                      placeholder="e.g., Afrah"
-                      autoComplete="name"
-                      className={`w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none transition ${inputCls}`}
-                    />
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="rb-reader-email"
-                      className="mb-1.5 block text-xs font-semibold"
-                    >
-                      Email{" "}
-                      <span className={`font-normal ${mutedText}`}>
-                        (optional)
-                      </span>
-                    </label>
-                    <input
-                      id="rb-reader-email"
-                      type="email"
-                      value={email}
-                      onChange={(e) => {
-                        setEmail(e.target.value);
-                        if (formError) setFormError(null);
-                      }}
-                      placeholder="you@example.com"
-                      autoComplete="email"
-                      className={`w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none transition ${inputCls}`}
-                    />
-                  </div>
-
-                  <div>
-                    <p className="mb-1.5 text-xs font-semibold">
-                      Preferred language
-                    </p>
-                    <div className="grid grid-cols-3 gap-2">
-                      {LANGUAGE_OPTIONS.map((opt) => {
-                        const active = language === opt.code;
-                        return (
-                          <button
-                            key={opt.code}
-                            type="button"
-                            onClick={() => onSelectLanguage(opt.code)}
-                            className={`rounded-xl border px-2 py-2 text-xs font-semibold transition ${
-                              active ? primaryBtn : secondaryBtn
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {formError && (
-                    <p
-                      role="alert"
-                      className="rounded-xl border border-rose-500/45 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-600"
-                    >
-                      {formError}
-                    </p>
-                  )}
-
-                  <button
-                    type="submit"
-                    className={`w-full rounded-full px-5 py-3 text-sm font-semibold transition active:scale-[0.98] ${primaryBtn}`}
-                  >
-                    Enter ReadBuddy &rarr;
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleGuest}
-                    className={`w-full rounded-full border px-5 py-2.5 text-xs font-semibold transition active:scale-[0.98] ${secondaryBtn}`}
-                  >
-                    Continue as Guest
-                  </button>
-
-                  <p className={`text-center text-[11px] leading-relaxed ${mutedText}`}>
-                    Local preview mode — profile &amp; history stay on this
-                    device until Supabase Auth is enabled.
-                  </p>
-                </form>
-              </div>
+          <div className="grid items-center gap-6 lg:grid-cols-12">
+            <div className="lg:col-span-5">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#FFB84D]">
+                Personalize Your Studio
+              </p>
+              <h2 className="rb-fraunces mt-1 text-2xl font-bold text-[#F5E9D3] sm:text-3xl">
+                Sign in to save your streak
+              </h2>
+              <p className="mt-2 text-xs leading-relaxed text-[#B9B3D9]">
+                Local preview sign-in — your profile, streak, and quiz scores
+                stay privately on this device (Supabase cloud accounts coming
+                next).
+              </p>
             </div>
-          </Reveal>
+
+            <form
+              onSubmit={handleSubmit}
+              className="grid gap-3 sm:grid-cols-2 lg:col-span-7"
+            >
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (formError) setFormError(null);
+                }}
+                placeholder="Your name (e.g., Afrah)"
+                aria-label="Your name"
+                className="rounded-xl border border-[#3E3970] bg-[#121026] px-3.5 py-2.5 text-sm text-[#F5E9D3] placeholder:text-[#7E78A6] outline-none focus:border-[#FFB84D]"
+              />
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (formError) setFormError(null);
+                }}
+                placeholder="Email (optional)"
+                aria-label="Email"
+                className="rounded-xl border border-[#3E3970] bg-[#121026] px-3.5 py-2.5 text-sm text-[#F5E9D3] placeholder:text-[#7E78A6] outline-none focus:border-[#FFB84D]"
+              />
+
+              <div className="flex gap-2 sm:col-span-2">
+                {LANGUAGE_OPTIONS.map((opt) => {
+                  const active = language === opt.code;
+                  return (
+                    <button
+                      key={opt.code}
+                      type="button"
+                      onClick={() => onSelectLanguage(opt.code)}
+                      className={`flex-1 rounded-full border py-2 text-xs font-semibold transition ${
+                        active
+                          ? "border-[#FFB84D] bg-[#FFB84D] text-[#181633]"
+                          : "border-[#3E3970] bg-[#121026] text-[#C4BEE2] hover:border-[#F5E9D3]"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {formError && (
+                <p
+                  role="alert"
+                  className="text-xs font-medium text-[#ff9e8a] sm:col-span-2"
+                >
+                  {formError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                className="rounded-full bg-[#FFB84D] px-5 py-2.5 text-sm font-semibold text-[#181633] transition hover:bg-[#FFC76F]"
+              >
+                Enter ReadBuddy &rarr;
+              </button>
+              <button
+                type="button"
+                onClick={handleGuest}
+                className="rounded-full border border-[#4D4788] bg-transparent px-5 py-2.5 text-xs font-semibold text-[#F5E9D3] transition hover:border-[#F5E9D3]"
+              >
+                Continue as Guest
+              </button>
+            </form>
+          </div>
         </section>
       </main>
-
-      <footer
-        className={`relative z-10 border-t py-6 text-center text-xs ${pillBorder} ${mutedText}`}
-      >
-        <span className="rb-serif text-sm font-semibold">ReadBuddy</span> · Built
-        for the Sarvam Year-End Hackathon (Read More Books track)
-      </footer>
     </div>
   );
 }

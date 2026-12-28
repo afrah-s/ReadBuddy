@@ -594,6 +594,26 @@ export default function HomePage() {
 
     setSelectedFile(file);
     setPreviewUrl(URL.createObjectURL(file));
+
+    if (view === "login") {
+      if (!profile) {
+        const guestProfile = createReaderProfile({
+          name: "Guest Reader",
+          preferredLanguage: language,
+          favoriteMood: mood,
+          isGuest: true,
+        });
+        saveReaderProfile(guestProfile);
+        setProfile(guestProfile);
+      }
+      setView("dashboard");
+      window.setTimeout(() => {
+        scannerSectionRef.current?.scrollIntoView({
+          behavior: "smooth",
+          block: "center",
+        });
+      }, 120);
+    }
   }
 
   async function handleReadPage() {
@@ -1197,15 +1217,64 @@ export default function HomePage() {
 
   if (view === "login") {
     return (
-      <LoginLanding
-        mood={mood}
-        language={language}
-        isAmbientPlaying={isAmbientPlaying}
-        onSelectMood={handleSelectMood}
-        onSelectLanguage={setLanguage}
-        onPreviewCue={handlePreviewCue}
-        onSignIn={handleSignIn}
-      />
+      <>
+        <input
+          ref={cameraInputRef}
+          type="file"
+          accept="image/jpeg,image/png"
+          capture="environment"
+          onChange={handleFileSelected}
+          className="hidden"
+          aria-label="Take a photo"
+        />
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/jpeg,image/png"
+          onChange={handleFileSelected}
+          className="hidden"
+          aria-label="Choose a photo"
+        />
+        <LoginLanding
+          mood={mood}
+          language={language}
+          stats={dashboardStats}
+          sessions={sessions}
+          isAmbientPlaying={isAmbientPlaying}
+          onSelectMood={handleSelectMood}
+          onSelectLanguage={setLanguage}
+          onToggleAmbient={handleToggleAmbient}
+          onQuickOpenBook={(targetMood) => {
+            if (!profile) {
+              const guestProfile = createReaderProfile({
+                name: "Guest Reader",
+                preferredLanguage: language,
+                favoriteMood: targetMood,
+                isGuest: true,
+              });
+              saveReaderProfile(guestProfile);
+              setProfile(guestProfile);
+            }
+            handleLoadSample(targetMood);
+          }}
+          onOpenSession={(session) => {
+            if (!profile) {
+              const guestProfile = createReaderProfile({
+                name: "Guest Reader",
+                preferredLanguage: session.language,
+                favoriteMood: session.mood,
+                isGuest: true,
+              });
+              saveReaderProfile(guestProfile);
+              setProfile(guestProfile);
+            }
+            handleOpenSession(session);
+          }}
+          onTakePhoto={() => cameraInputRef.current?.click()}
+          onChooseFile={() => fileInputRef.current?.click()}
+          onSignIn={handleSignIn}
+        />
+      </>
     );
   }
 
