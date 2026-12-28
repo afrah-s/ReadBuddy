@@ -168,7 +168,7 @@ export function LoginLanding({
   onPreviewCue,
   onSignIn,
 }: LoginLandingProps) {
-  // Start in Wispr Flow's calm luxury editorial cream palette by default;
+  // Start in dark midnight-indigo editorial mode (matching the dashboard seamlessly);
   // tapping any mood pill morphs the whole experience live into that genre.
   const [useMoodTheme, setUseMoodTheme] = useState(false);
   const [wordIdx, setWordIdx] = useState(0);
@@ -180,34 +180,34 @@ export function LoginLanding({
   const signInRef = useRef<HTMLElement>(null);
 
   const activeMood = MOODS[mood];
-  const isDark = useMoodTheme && activeMood.isDark;
+  const isDark = !useMoodTheme || activeMood.isDark;
   const stage = DEMO_STAGES[stageIdx];
   const langPreview = LANGUAGE_PREVIEWS[language];
 
-  // Accent palette: botanical forest + soft lavender in editorial mode (Wispr Flow aesthetic)
-  const accent = useMoodTheme ? activeMood.accentHex : "#1D4D3E";
-  const secondaryAccent = useMoodTheme ? activeMood.accentHex : "#7C3AED";
+  // Accent palette: warm amber + soft lavender on deep midnight indigo
+  const accent = useMoodTheme ? activeMood.accentHex : "#FFB84D";
+  const secondaryAccent = useMoodTheme ? activeMood.accentHex : "#A78BFA";
   const pageBg = useMoodTheme
     ? activeMood.shellClass
-    : "bg-[#FAF7F0] text-[#171614]";
+    : "bg-[#121026] text-[#F5E9D3]";
   const surfaceCard = useMoodTheme
     ? activeMood.cardClass
-    : "bg-white/90 border-[#E5DFD3] text-[#171614] shadow-[0_24px_70px_-32px_rgba(23,22,20,0.18)]";
+    : "bg-[#1A173B]/90 border-[#342F63] text-[#F5E9D3] shadow-[0_24px_70px_-28px_rgba(0,0,0,0.65)]";
   const softCard = useMoodTheme
     ? activeMood.subtleCardClass
-    : "bg-[#F3EFE6]/90 border-[#E5DFD3] text-[#2A2825]";
+    : "bg-[#14112C]/90 border-[#2D2856] text-[#EAE3D5]";
   const mutedText = useMoodTheme
     ? activeMood.mutedTextClass
-    : "text-[#635F56]";
+    : "text-[#BEB8DC]";
   const primaryBtn = useMoodTheme
     ? activeMood.buttonPrimaryClass
-    : "bg-[#171614] hover:bg-[#1D4D3E] text-[#FAF7F0] shadow-[0_12px_28px_-10px_rgba(23,22,20,0.45)]";
+    : "bg-[#FFB84D] hover:bg-[#FFC76F] text-[#181633] shadow-[0_12px_28px_-10px_rgba(255,184,77,0.55)]";
   const secondaryBtn = useMoodTheme
     ? activeMood.buttonSecondaryClass
-    : "bg-white hover:bg-[#F3EFE6] border-[#D8D1C4] text-[#171614]";
-  const pillBorder = useMoodTheme ? activeMood.borderClass : "border-[#E3DDD0]";
+    : "bg-[#211E44] hover:bg-[#2E295E] border-[#3E3970] text-[#F5E9D3]";
+  const pillBorder = useMoodTheme ? activeMood.borderClass : "border-[#302B5B]";
   const inputCls = isDark
-    ? "border-white/15 bg-black/35 text-white placeholder:text-white/40 focus:border-white/45"
+    ? "border-[#3E3970] bg-[#121026] text-[#F5E9D3] placeholder:text-[#7E78A6] focus:border-[#FFB84D]"
     : "border-[#D6CFC2] bg-[#FCFBF7] text-[#171614] placeholder:text-[#969084] focus:border-[#1D4D3E]";
 
   // Rotate hero italic word every 2.8s
@@ -296,9 +296,9 @@ export function LoginLanding({
           aria-hidden="true"
           className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
         >
-          <div className="rb-smoke absolute -left-24 -top-24 h-[34rem] w-[34rem] rounded-full bg-[radial-gradient(circle,rgba(196,181,253,0.34),transparent_68%)] blur-3xl" />
-          <div className="rb-smoke-alt absolute right-[-6rem] top-1/4 h-[32rem] w-[32rem] rounded-full bg-[radial-gradient(circle,rgba(167,243,208,0.32),transparent_68%)] blur-3xl" />
-          <div className="absolute bottom-[-8rem] left-1/3 h-[26rem] w-[26rem] rounded-full bg-[radial-gradient(circle,rgba(253,230,138,0.28),transparent_68%)] blur-3xl" />
+          <div className="rb-smoke absolute -left-24 -top-24 h-[34rem] w-[34rem] rounded-full bg-[radial-gradient(circle,rgba(139,92,246,0.22),transparent_68%)] blur-3xl" />
+          <div className="rb-smoke-alt absolute right-[-6rem] top-1/4 h-[32rem] w-[32rem] rounded-full bg-[radial-gradient(circle,rgba(20,184,166,0.14),transparent_68%)] blur-3xl" />
+          <div className="absolute bottom-[-8rem] left-1/3 h-[28rem] w-[28rem] rounded-full bg-[radial-gradient(circle,rgba(255,184,77,0.14),transparent_68%)] blur-3xl" />
         </div>
       )}
 
@@ -307,23 +307,26 @@ export function LoginLanding({
         <header
           className={`mx-auto flex max-w-5xl items-center justify-between gap-3 rounded-full border px-4 py-2.5 backdrop-blur-xl transition-colors duration-500 ${
             isDark
-              ? "border-white/15 bg-black/55"
+              ? "border-[#342F63] bg-[#1A173B]/80 shadow-[0_12px_34px_-14px_rgba(0,0,0,0.65)]"
               : "border-[#E3DDD0] bg-[#FAF7F0]/80 shadow-[0_8px_30px_-14px_rgba(23,22,20,0.16)]"
           }`}
         >
           <a href="#top" className="flex items-center gap-2.5">
             <span
-              className="flex h-8 w-8 items-center justify-center rounded-full text-white"
-              style={{ backgroundColor: accent }}
+              className="flex h-8 w-8 items-center justify-center rounded-full"
+              style={{
+                backgroundColor: accent,
+                color: isDark ? "#181633" : "#FFFFFF",
+              }}
             >
               <span className="flex h-3.5 items-end gap-[2px]">
-                <span className="rb-wave-bar h-full w-[2.5px] rounded-full bg-white" />
+                <span className="rb-wave-bar h-full w-[2.5px] rounded-full bg-current" />
                 <span
-                  className="rb-wave-bar h-full w-[2.5px] rounded-full bg-white"
+                  className="rb-wave-bar h-full w-[2.5px] rounded-full bg-current"
                   style={{ animationDelay: "0.2s" }}
                 />
                 <span
-                  className="rb-wave-bar h-full w-[2.5px] rounded-full bg-white"
+                  className="rb-wave-bar h-full w-[2.5px] rounded-full bg-current"
                   style={{ animationDelay: "0.4s" }}
                 />
               </span>
@@ -521,9 +524,10 @@ export function LoginLanding({
                 </svg>
 
                 <div
-                  className="rb-float inline-flex items-center gap-2.5 rounded-full px-4 py-2 text-xs font-semibold text-white shadow-xl"
+                  className="rb-float inline-flex items-center gap-2.5 rounded-full px-4 py-2 text-xs font-semibold shadow-xl"
                   style={{
-                    backgroundColor: isDark ? activeMood.accentHex : "#171614",
+                    backgroundColor: useMoodTheme ? activeMood.accentHex : "#2B2757",
+                    color: "#FFFFFF",
                     boxShadow: `0 12px 30px -10px ${secondaryAccent}99`,
                   }}
                 >
@@ -710,7 +714,7 @@ export function LoginLanding({
                   against your page text in the backend.
                 </p>
                 <div className={`mt-4 rounded-2xl border p-3.5 text-xs ${softCard}`}>
-                  <p className="font-semibold text-emerald-600">
+                  <p className="font-semibold text-emerald-400">
                     ✓ Verified from page
                   </p>
                   <p className="rb-serif mt-1 italic opacity-90">
@@ -936,7 +940,7 @@ export function LoginLanding({
                   {formError && (
                     <p
                       role="alert"
-                      className="rounded-xl border border-rose-500/45 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-600"
+                      className="rounded-xl border border-rose-500/45 bg-rose-500/15 px-3 py-2 text-xs font-medium text-rose-200"
                     >
                       {formError}
                     </p>
