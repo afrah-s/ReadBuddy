@@ -8,6 +8,7 @@ import {
 } from "@/components/AtmosphereBackdrop";
 import { BookArtwork, GenreIcon } from "@/components/BookArtwork";
 import { DashboardHome } from "@/components/DashboardHome";
+import { LoginLanding } from "@/components/LoginLanding";
 import { MarkdownPage } from "@/components/MarkdownPage";
 import { AmbientAudioEngine } from "@/lib/ambientAudio";
 import {
@@ -15,6 +16,13 @@ import {
   detectSuggestedMood,
   type MoodId,
 } from "@/lib/moods";
+import {
+  clearReaderProfile,
+  createReaderProfile,
+  loadReaderProfile,
+  saveReaderProfile,
+  type ReaderProfile,
+} from "@/lib/readerProfile";
 import {
   computeDashboardStats,
   loadReadingSessions,
@@ -33,7 +41,7 @@ const EMPTY_PAGE_MESSAGE = "Couldn't read this page. Try a clearer photo.";
 
 type ExplainLanguage = "kn" | "hi" | "en";
 type BookSpreadIndex = 0 | 1 | 2 | 3;
-type AppView = "dashboard" | "reader";
+type AppView = "login" | "dashboard" | "reader";
 
 interface ParseResponse {
   text: string;
@@ -140,8 +148,10 @@ export default function HomePage() {
   const librarySectionRef = useRef<HTMLElement>(null);
   const audioEngineRef = useRef<AmbientAudioEngine | null>(null);
 
-  // Dashboard / reader navigation & local reading history
-  const [view, setView] = useState<AppView>("dashboard");
+  // Dashboard / reader navigation, local profile & reading history
+  const [profile, setProfile] = useState<ReaderProfile | null>(null);
+  const [isProfileReady, setIsProfileReady] = useState(false);
+  const [view, setView] = useState<AppView>("login");
   const [sessions, setSessions] = useState<ReadingSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
 
@@ -217,9 +227,20 @@ export default function HomePage() {
 
   const activeMood = MOODS[mood];
 
-  // Keep engine instance ready & hydrate local reading history
+  // Keep engine instance ready & hydrate local reader profile + history
   useEffect(() => {
     setSessions(loadReadingSessions());
+    const storedProfile = loadReaderProfile();
+    if (storedProfile) {
+      setProfile(storedProfile);
+      setMood(storedProfile.favoriteMood);
+      setLanguage(storedProfile.preferredLanguage);
+      setView("dashboard");
+    } else {
+      setView("login");
+    }
+    setIsProfileReady(true);
+
     const engine = new AmbientAudioEngine();
     engine.setVolume(0.32);
     audioEngineRef.current = engine;
@@ -351,6 +372,30 @@ export default function HomePage() {
     setIsAmbientPlaying(false);
     if (cameraInputRef.current) cameraInputRef.current.value = "";
     if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
+  function handleSignIn(input: {
+    name: string;
+    email?: string;
+    preferredLanguage: ExplainLanguage;
+    favoriteMood: MoodId;
+    isGuest: boolean;
+  }) {
+    const nextProfile = createReaderProfile(input);
+    saveReaderProfile(nextProfile);
+    setProfile(nextProfile);
+    setLanguage(nextProfile.preferredLanguage);
+    setMood(nextProfile.favoriteMood);
+    setView("dashboard");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function handleSignOut() {
+    clearReaderProfile();
+    setProfile(null);
+    resetAll();
+    setView("login");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function handleBackToDashboard() {
@@ -1137,6 +1182,40 @@ export default function HomePage() {
 
   const dashboardStats = computeDashboardStats(sessions);
 
+  if (!isProfileReady) {
+    return (
+      <div
+        className={`relative flex min-h-screen items-center justify-center transition-colors duration-700 ${activeMood.shellClass}`}
+      >
+        <AtmosphereBackdrop mood={mood} isAudioPlaying={false} />
+        <p className={`rb-display relative z-10 text-sm tracking-[0.2em] uppercase opacity-75 ${activeMood.headingClass}`}>
+          Opening ReadBuddy…
+        </p>
+      </div>
+    );
+  }
+
+  if (view === "login") {
+    return (
+      <div
+        className={`relative min-h-screen transition-colors duration-700 ${activeMood.shellClass}`}
+      >
+        <AtmosphereBackdrop mood={mood} isAudioPlaying={isAmbientPlaying} />
+        <div className="relative z-10">
+          <LoginLanding
+            mood={mood}
+            language={language}
+            isAmbientPlaying={isAmbientPlaying}
+            onSelectMood={handleSelectMood}
+            onSelectLanguage={setLanguage}
+            onPreviewCue={handlePreviewCue}
+            onSignIn={handleSignIn}
+          />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       className={`relative min-h-screen transition-colors duration-700 ${activeMood.shellClass}`}
@@ -1261,6 +1340,18 @@ export default function HomePage() {
                 {isAmbientPlaying ? "Music On" : "Music Off"}
               </span>
             </button>
+
+            {profile && (
+              <button
+                type="button"
+                onClick={handleSignOut}
+                title={`Signed in as ${profile.name} (local preview)`}
+                className={`rounded-xl border px-2.5 py-2 text-xs font-semibold transition ${activeMood.buttonSecondaryClass}`}
+              >
+                <span className="hidden sm:inline">{profile.name} · </span>
+                Sign out
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -1268,6 +1359,7 @@ export default function HomePage() {
       <main className="relative z-10 mx-auto max-w-5xl px-4 pb-28 pt-7 sm:px-6 sm:pt-10">
         {view === "dashboard" ? (
           <DashboardHome
+            readerName={profile?.name}
             mood={mood}
             stats={dashboardStats}
             sessions={sessions}

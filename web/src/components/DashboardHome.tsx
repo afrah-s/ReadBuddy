@@ -12,6 +12,7 @@ import {
 } from "@/lib/readingHistory";
 
 interface DashboardHomeProps {
+  readerName?: string;
   mood: MoodId;
   stats: DashboardStats;
   sessions: ReadingSession[];
@@ -39,6 +40,7 @@ interface DashboardHomeProps {
 }
 
 export function DashboardHome({
+  readerName,
   mood,
   stats,
   sessions,
@@ -103,7 +105,9 @@ export function DashboardHome({
                 className="h-1.5 w-1.5 rounded-full"
                 style={{ backgroundColor: activeMood.accentHex }}
               />
-              Your Personal Reading Studio
+              {readerName
+                ? `Welcome, ${readerName}`
+                : "Your Personal Reading Studio"}
             </span>
 
             <h1
