@@ -429,9 +429,12 @@ export function DashboardHome({
                 <button
                   key={id}
                   type="button"
-                  onClick={() => handleSelectMoodCard(id)}
-                  onDoubleClick={() => onQuickOpenBook(id)}
-                  className={`group relative flex min-h-[9.5rem] flex-col justify-between overflow-hidden rounded-2xl p-4 text-left transition duration-300 hover:-translate-y-1 ${
+                  onMouseEnter={() => setFeaturedMood(id)}
+                  onClick={() => {
+                    handleSelectMoodCard(id);
+                    onQuickOpenBook(id);
+                  }}
+                  className={`group relative flex min-h-[9.5rem] flex-col justify-between overflow-hidden rounded-2xl p-4 text-left transition duration-300 hover:-translate-y-1 cursor-pointer ${
                     isSelected
                       ? "ring-2 ring-[#F5E9D3] shadow-[0_18px_40px_-16px_rgba(0,0,0,0.65)]"
                       : "ring-1 ring-white/10 hover:ring-white/30"
