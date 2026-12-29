@@ -840,7 +840,6 @@ export function LoginLanding({
                 <ul className={`mt-5 space-y-2 text-sm ${mutedText}`}>
                   <li>✓ No credit card or setup needed</li>
                   <li>✓ 5 sample stories built right in</li>
-                  <li>✓ Ready for Supabase cloud sync later</li>
                 </ul>
               </div>
 
@@ -951,13 +950,6 @@ export function LoginLanding({
           </Reveal>
         </section>
       </main>
-
-      <footer
-        className={`relative z-10 border-t py-6 text-center text-xs ${pillBorder} ${mutedText}`}
-      >
-        <span className="rb-serif text-sm font-semibold">ReadBuddy</span> · Built
-        for the Sarvam Year-End Hackathon (Read More Books track)
-      </footer>
     </div>
   );
 }
