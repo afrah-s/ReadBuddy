@@ -12,6 +12,8 @@ import { LoginLanding } from "@/components/LoginLanding";
 import { MarkdownPage } from "@/components/MarkdownPage";
 import { StoryAudioPlayer } from "@/components/StoryAudioPlayer";
 import { AmbientAudioEngine } from "@/lib/ambientAudio";
+import { UI_TEXT } from "@/lib/i18n";
+import { getLocalizedStory } from "@/lib/localizedStories";
 import {
   MOODS,
   detectSuggestedMood,
@@ -411,12 +413,18 @@ export default function HomePage() {
     }
     setSelectedFile(null);
     setMood(session.mood);
-    setLanguage(session.language);
     setSuggestedMood(null);
     setErrorMessage(null);
-    setExtractedText(session.text);
-    setBookTitle(session.title);
-    setBookSubtitle(session.subtitle);
+    if (session.isSample) {
+      const localized = getLocalizedStory(session.mood, language);
+      setExtractedText(localized.text);
+      setBookTitle(localized.title);
+      setBookSubtitle(`${localized.subtitle} · ${localized.author}`);
+    } else {
+      setExtractedText(session.text);
+      setBookTitle(session.title);
+      setBookSubtitle(session.subtitle);
+    }
     setIsSamplePage(session.isSample);
     setActiveSessionId(session.id);
     setExplanation(null);
@@ -508,8 +516,27 @@ export default function HomePage() {
     }
   }
 
+  function handleSelectLanguage(nextLang: ExplainLanguage) {
+    if (nextLang === language) return;
+    setLanguage(nextLang);
+    setExplainError(null);
+    clearAudio();
+    clearQuiz();
+    clearRecall();
+    setExplanation(null);
+    setExplanationLanguage(null);
+
+    // Immediately convert any open built-in sample story to the newly picked language
+    if (isSamplePage) {
+      const localized = getLocalizedStory(mood, nextLang);
+      setExtractedText(localized.text);
+      setBookTitle(localized.title);
+      setBookSubtitle(`${localized.subtitle} · ${localized.author}`);
+    }
+  }
+
   function handleLoadSample(targetMood: MoodId) {
-    const sample = MOODS[targetMood].sample;
+    const localized = getLocalizedStory(targetMood, language);
     if (previewUrl) {
       URL.revokeObjectURL(previewUrl);
       setPreviewUrl(null);
@@ -518,18 +545,18 @@ export default function HomePage() {
     setMood(targetMood);
     setSuggestedMood(null);
     setErrorMessage(null);
-    setExtractedText(sample.text);
-    setBookTitle(sample.title);
-    setBookSubtitle(`${sample.subtitle} · ${sample.author}`);
+    setExtractedText(localized.text);
+    setBookTitle(localized.title);
+    setBookSubtitle(`${localized.subtitle} · ${localized.author}`);
     setIsSamplePage(true);
     const sampleSessionId = `sample-${targetMood}`;
     setActiveSessionId(sampleSessionId);
     setSessions((prev) =>
       upsertReadingSession(prev, {
         id: sampleSessionId,
-        title: sample.title,
-        subtitle: `${sample.subtitle} · ${sample.author}`,
-        text: sample.text,
+        title: localized.title,
+        subtitle: `${localized.subtitle} · ${localized.author}`,
+        text: localized.text,
         mood: targetMood,
         language,
         isSample: true,
@@ -865,9 +892,28 @@ export default function HomePage() {
 
   async function handleReadStoryAsIs() {
     if (!extractedText) return;
-    const cleanText = stripMarkdownForSpeech(extractedText);
-    if (!cleanText) return;
-    await requestSpeech(cleanText, "en", `original::${mood}::${cleanText}`);
+
+    // Built-in sample stories are already localized in `language` (EN / KN / HI).
+    // Audio is ALWAYS generated strictly in the user's selected language!
+    if (isSamplePage || language === "en") {
+      const cleanText = stripMarkdownForSpeech(extractedText);
+      if (!cleanText) return;
+      await requestSpeech(
+        cleanText,
+        language,
+        `original::${language}::${mood}::${cleanText}`
+      );
+      return;
+    }
+
+    // For a scanned English page when Kannada or Hindi is selected:
+    // Never generate English audio — use the Kannada/Hindi explanation instead.
+    if (explanation && explanationLanguage === language) {
+      await handleListen();
+      return;
+    }
+    goToChapter(1);
+    await handleExplainPage();
   }
 
   async function handleListen() {
@@ -1164,13 +1210,14 @@ export default function HomePage() {
     }
   }
 
+  const t = UI_TEXT[language];
   const cleanedOriginalForSpeech = extractedText
     ? stripMarkdownForSpeech(extractedText)
     : "";
   const originalAudioIsCurrent =
     Boolean(audioUrl) &&
     Boolean(cleanedOriginalForSpeech) &&
-    audioCacheKey === `original::${mood}::${cleanedOriginalForSpeech}`;
+    audioCacheKey === `original::${language}::${mood}::${cleanedOriginalForSpeech}`;
   const explainAudioIsCurrent =
     Boolean(audioUrl) &&
     Boolean(explanation) &&
@@ -1241,7 +1288,7 @@ export default function HomePage() {
           isLoadingScan={isLoading}
           errorMessage={errorMessage}
           onSelectMood={handleSelectMood}
-          onSelectLanguage={setLanguage}
+          onSelectLanguage={handleSelectLanguage}
           onToggleAmbient={handleToggleAmbient}
           onQuickOpenBook={(targetMood) => handleLoadSample(targetMood)}
           onOpenSession={(session) => handleOpenSession(session)}
@@ -1312,7 +1359,7 @@ export default function HomePage() {
                   ReadBuddy
                 </p>
                 <p className={`text-[11px] ${activeMood.mutedTextClass}`}>
-                  {activeMood.label} · {activeMood.voiceLabel}
+                  {t.moodShort[mood]} · {t.moodVoice[mood]}
                 </p>
               </div>
             </button>
@@ -1325,7 +1372,7 @@ export default function HomePage() {
                 onClick={handleBackToDashboard}
                 className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${activeMood.buttonSecondaryClass}`}
               >
-                &larr; Dashboard
+                &larr; {t.home}
               </button>
             )}
             <div
@@ -1342,15 +1389,7 @@ export default function HomePage() {
                     role="radio"
                     aria-checked={active}
                     disabled={isExplaining}
-                    onClick={() => {
-                      if (code !== language) {
-                        clearAudio();
-                        clearQuiz();
-                        clearRecall();
-                      }
-                      setLanguage(code);
-                      setExplainError(null);
-                    }}
+                    onClick={() => handleSelectLanguage(code)}
                     className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                       active
                         ? activeMood.buttonPrimaryClass
@@ -1376,7 +1415,7 @@ export default function HomePage() {
                 style={{ backgroundColor: activeMood.accentHex }}
               />
               <span className="hidden sm:inline">
-                {isAmbientPlaying ? "Music On" : "Music Off"}
+                {isAmbientPlaying ? t.musicOn : t.musicOff}
               </span>
             </button>
 
@@ -1388,7 +1427,7 @@ export default function HomePage() {
                 className={`rounded-xl border px-2.5 py-2 text-xs font-semibold transition ${activeMood.buttonSecondaryClass}`}
               >
                 <span className="hidden sm:inline">{profile.name} · </span>
-                Sign out
+                {t.signOut}
               </button>
             )}
           </div>
@@ -1442,7 +1481,7 @@ export default function HomePage() {
                           : activeMood.buttonSecondaryClass
                       }`}
                     >
-                      {ch.label}
+                      {t.chapters[ch.index]}
                     </button>
                   );
                 })}
@@ -1453,7 +1492,7 @@ export default function HomePage() {
                 onClick={resetAll}
                 className={`text-xs font-semibold underline-offset-4 hover:underline ${activeMood.mutedTextClass}`}
               >
-                Close book
+                {t.closeBook}
               </button>
             </div>
 
@@ -1511,12 +1550,12 @@ export default function HomePage() {
                     onClick={handlePreviewCue}
                     className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition ${activeMood.buttonSecondaryClass}`}
                   >
-                    {activeMood.cueButtonLabel}
+                    {t.moodCue[mood]}
                   </button>
                   <span
                     className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${activeMood.badgeClass}`}
                   >
-                    Page {chapter + 1} of 4
+                    {t.pageOfFour(chapter + 1)}
                   </span>
                 </div>
               </div>
@@ -1531,15 +1570,15 @@ export default function HomePage() {
                       bodyClass={activeMood.bodyTextClass}
                     />
 
-                    {/* Kinetic mood typography beat (inspired by the "Knock. Knock. Knock." scene) */}
+                    {/* Kinetic mood typography beat */}
                     <div className="mt-6 flex flex-wrap items-center gap-4 pt-2">
-                      {activeMood.kineticWords.map((word, idx) => (
+                      {t.moodKinetic[mood].map((word, idx) => (
                         <button
-                          key={`${mood}-${word}-${idx}`}
+                          key={`${language}-${mood}-${word}-${idx}`}
                           type="button"
                           onClick={handlePreviewCue}
-                          title={`Click to hear ${activeMood.shortLabel} sound cue`}
-                          className={`rb-kinetic rb-display cursor-pointer text-xl font-bold tracking-wide sm:text-2xl ${activeMood.headingClass}`}
+                          title={t.moodCue[mood]}
+                          className={`rb-kinetic rb-serif cursor-pointer text-xl font-semibold tracking-wide sm:text-2xl ${activeMood.headingClass}`}
                           style={{ animationDelay: `${idx * 0.45}s` }}
                         >
                           {word}
@@ -1551,6 +1590,7 @@ export default function HomePage() {
                   <div className="flex flex-col gap-4 lg:sticky lg:top-6 lg:self-start">
                     <BookArtwork
                       mood={mood}
+                      language={language}
                       isPlaying={isNarratorPlaying || isAmbientPlaying}
                     />
 
@@ -1563,10 +1603,10 @@ export default function HomePage() {
                           <p
                             className={`text-xs font-semibold ${activeMood.headingClass}`}
                           >
-                            Read Along ({activeMood.shortLabel} voice)
+                            {t.readAlongTitle(t.moodShort[mood])}
                           </p>
                           <p className={`text-[11px] ${activeMood.mutedTextClass}`}>
-                            {activeMood.voiceLabel} · ambient music syncs on play
+                            {t.moodVoice[mood]} · {t.ambientSyncNote}
                           </p>
                         </div>
                         {isNarratorPlaying && (
@@ -1588,13 +1628,21 @@ export default function HomePage() {
                         )}
                       </div>
 
+                      {!isSamplePage && language !== "en" && !explanation && (
+                        <p className={`mt-2 text-[11px] ${activeMood.mutedTextClass}`}>
+                          {t.scannedEnglishNotice}
+                        </p>
+                      )}
+
                       {!originalAudioIsCurrent && !isSpeaking && (
                         <button
                           type="button"
                           onClick={handleReadStoryAsIs}
                           className={`mt-3 w-full rounded-xl px-4 py-2.5 text-sm font-semibold transition active:scale-[0.98] ${activeMood.buttonPrimaryClass}`}
                         >
-                          Generate story audio
+                          {!isSamplePage && language !== "en"
+                            ? t.translateAndReadInLang
+                            : t.generateStoryAudio}
                         </button>
                       )}
 
@@ -1609,7 +1657,7 @@ export default function HomePage() {
                             style={{ color: activeMood.accentHex }}
                           />
                           <span>
-                            Generating {activeMood.shortLabel} narration…
+                            {t.generatingNarration(t.moodShort[mood])}
                           </span>
                         </div>
                       )}
@@ -1655,7 +1703,7 @@ export default function HomePage() {
                           <p
                             className={`mt-2 text-[11px] ${activeMood.mutedTextClass}`}
                           >
-                            Press play to read along with {activeMood.soundLabel}.
+                            {t.pressPlayToReadAlong(t.moodSound[mood])}
                           </p>
                         </div>
                       )}
@@ -1687,18 +1735,16 @@ export default function HomePage() {
                   <div className="flex flex-col gap-4">
                     <div>
                       <h2
-                        className={`rb-display text-xl font-bold tracking-wide ${activeMood.headingClass}`}
+                        className={`rb-display text-xl font-semibold tracking-tight ${activeMood.headingClass}`}
                       >
-                        Listen to the Story
+                        {t.listenToStoryTitle}
                       </h2>
                       <p className={`mt-1 text-xs ${activeMood.mutedTextClass}`}>
-                        Voice mood: <strong>{activeMood.voiceLabel}</strong>. Read
-                        the original page directly, or get a simpler explanation
-                        in {LANGUAGE_LABELS[language]}.
+                        {t.voiceMoodLabel}: <strong>{t.moodVoice[mood]}</strong>.
                       </p>
                     </div>
 
-                    {/* Direct read-as-is button (no LLM rewrite needed) */}
+                    {/* Direct read-as-is button (strictly in selected language!) */}
                     <button
                       type="button"
                       onClick={handleReadStoryAsIs}
@@ -1706,10 +1752,12 @@ export default function HomePage() {
                       className={`w-full rounded-xl px-4 py-3 text-sm font-semibold transition active:scale-[0.98] disabled:opacity-60 ${activeMood.buttonPrimaryClass}`}
                     >
                       {isSpeaking
-                        ? "Preparing voice…"
+                        ? t.generatingNarration(t.moodShort[mood])
                         : originalAudioIsCurrent
-                          ? "Story audio ready below"
-                          : `Read original story aloud (${activeMood.shortLabel} voice)`}
+                          ? t.storyAudioReady
+                          : !isSamplePage && language !== "en"
+                            ? t.translateAndReadInLang
+                            : t.readOriginalBtn(t.moodShort[mood])}
                     </button>
 
                     {isSpeaking && (
@@ -1804,10 +1852,10 @@ export default function HomePage() {
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <p className="text-xs font-semibold">
-                            Need it explained simply in {LANGUAGE_LABELS[language]}?
+                            {t.needExplainedTitle}
                           </p>
                           <p className={`text-[11px] ${activeMood.mutedTextClass}`}>
-                            Optional 100–150 word summary using only this page.
+                            {t.needExplainedSub}
                           </p>
                         </div>
                         {explanation && !isExplaining && (
@@ -1816,7 +1864,7 @@ export default function HomePage() {
                             onClick={handleExplainPage}
                             className={`text-[11px] font-semibold underline-offset-4 hover:underline ${activeMood.mutedTextClass}`}
                           >
-                            Refresh
+                            {t.refresh}
                           </button>
                         )}
                       </div>
@@ -1832,7 +1880,7 @@ export default function HomePage() {
                             style={{ color: activeMood.accentHex }}
                           />
                           <span>
-                            Explaining in {LANGUAGE_LABELS[language]}…
+                            {t.explainingLoader}
                           </span>
                         </div>
                       ) : (
@@ -1842,7 +1890,7 @@ export default function HomePage() {
                             onClick={handleExplainPage}
                             className={`mt-3 w-full rounded-xl border px-4 py-2.5 text-xs font-semibold transition ${activeMood.buttonSecondaryClass}`}
                           >
-                            Explain simply in {LANGUAGE_LABELS[language]}
+                            {t.explainBtn}
                           </button>
                         )
                       )}
@@ -1863,7 +1911,7 @@ export default function HomePage() {
                             <span
                               className={`text-xs font-semibold ${activeMood.headingClass}`}
                             >
-                              {LANGUAGE_LABELS[explanationLanguage]} summary
+                              {t.summaryLabel}
                             </span>
                             <button
                               type="button"
@@ -1872,8 +1920,8 @@ export default function HomePage() {
                               className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition disabled:opacity-60 ${activeMood.buttonSecondaryClass}`}
                             >
                               {explainAudioIsCurrent
-                                ? "Summary audio ready"
-                                : "Read summary aloud"}
+                                ? t.summaryAudioReady
+                                : t.readSummaryAloud}
                             </button>
                           </div>
 
@@ -1888,24 +1936,22 @@ export default function HomePage() {
                   <div className="flex flex-col gap-4 lg:sticky lg:top-6 lg:self-start">
                     <BookArtwork
                       mood={mood}
+                      language={language}
                       isPlaying={isNarratorPlaying || isAmbientPlaying}
                     />
                     <div
                       className={`rounded-2xl border p-4 text-xs leading-relaxed ${activeMood.subtleCardClass}`}
                     >
                       <p className="font-semibold">
-                        Emotion Soundtrack: {activeMood.soundLabel}
+                        {t.emotionSoundtrackTitle(t.moodSound[mood])}
                       </p>
                       <p className={`mt-1 ${activeMood.mutedTextClass}`}>
-                        Pressing play on the narrator automatically fades in a
-                        soft, ducked Web Audio soundscape underneath the voice.
-                        Use the floating sound button in the bottom-right corner
-                        to adjust volume or preview cues like knocks.
+                        {t.emotionSoundtrackDesc}
                       </p>
                       <div className="mt-4 flex flex-wrap items-center gap-3 pt-1">
-                        {activeMood.kineticWords.map((word, idx) => (
+                        {t.moodKinetic[mood].map((word, idx) => (
                           <button
-                            key={`p2-${mood}-${word}-${idx}`}
+                            key={`p2-${language}-${mood}-${word}-${idx}`}
                             type="button"
                             onClick={handlePreviewCue}
                             className={`rb-kinetic rb-serif cursor-pointer text-lg font-semibold ${activeMood.headingClass}`}
@@ -1926,13 +1972,12 @@ export default function HomePage() {
                   <div className="flex flex-col gap-4">
                     <div>
                       <h2
-                        className={`rb-display text-xl font-bold tracking-wide ${activeMood.headingClass}`}
+                        className={`rb-display text-xl font-semibold tracking-tight ${activeMood.headingClass}`}
                       >
-                        Say What You Remember
+                        {t.recallTitle}
                       </h2>
                       <p className={`mt-1 text-xs ${activeMood.mutedTextClass}`}>
-                        Speak in {LANGUAGE_LABELS[language]} (mixing English
-                        terms is fine, up to {MAX_RECALL_SECONDS} seconds).
+                        {t.recallSub(MAX_RECALL_SECONDS)}
                       </p>
                     </div>
 
@@ -1943,7 +1988,7 @@ export default function HomePage() {
                         <div className="flex items-center justify-between text-sm font-semibold">
                           <span className="flex items-center gap-2">
                             <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-current" />
-                            Listening…
+                            {t.listening}
                           </span>
                           <span className="tabular-nums">
                             {recordingSeconds}s / {MAX_RECALL_SECONDS}s
@@ -1954,7 +1999,7 @@ export default function HomePage() {
                           onClick={handleStopRecording}
                           className={`w-full rounded-xl px-4 py-2.5 text-sm font-semibold ${activeMood.buttonPrimaryClass}`}
                         >
-                          Stop &amp; check my answer
+                          {t.stopAndCheck}
                         </button>
                       </div>
                     ) : isCheckingRecall ? (
@@ -1975,7 +2020,7 @@ export default function HomePage() {
                         onClick={handleStartRecording}
                         className={`w-full rounded-xl px-4 py-3 text-sm font-semibold transition active:scale-[0.98] ${activeMood.buttonPrimaryClass}`}
                       >
-                        {recallResult ? "Record again" : "Start recording"}
+                        {recallResult ? t.recordAgain : t.startRecording}
                       </button>
                     )}
 
@@ -2001,7 +2046,7 @@ export default function HomePage() {
                           <p
                             className={`text-[11px] font-semibold uppercase tracking-wider ${activeMood.mutedTextClass}`}
                           >
-                            What you said
+                            {t.whatYouSaid}
                           </p>
                           <p className="mt-1 text-sm leading-relaxed">
                             {recallResult.transcript}
@@ -2020,7 +2065,7 @@ export default function HomePage() {
                           {recallResult.got_right.length > 0 && (
                             <div className="mt-3">
                               <p className="text-xs font-semibold text-emerald-500">
-                                What you got right
+                                {t.whatYouGotRight}
                               </p>
                               <ul className="mt-1 list-disc space-y-1 pl-4">
                                 {recallResult.got_right.map((item, idx) => (
@@ -2033,7 +2078,7 @@ export default function HomePage() {
                           {recallResult.missed_points.length > 0 && (
                             <div className="mt-3">
                               <p className="text-xs font-semibold text-amber-500">
-                                Worth remembering
+                                {t.worthRemembering}
                               </p>
                               <ul className="mt-1 list-disc space-y-1 pl-4">
                                 {recallResult.missed_points.map((item, idx) => (
@@ -2049,13 +2094,12 @@ export default function HomePage() {
                         className={`flex h-full flex-col justify-center rounded-2xl border p-5 text-center ${activeMood.subtleCardClass}`}
                       >
                         <p className="rb-serif text-base italic opacity-90">
-                          Retelling a page in your own voice locks the story
-                          into memory.
+                          {t.recallEmptyQuote}
                         </p>
                         <p
                           className={`mt-2 text-xs ${activeMood.mutedTextClass}`}
                         >
-                          Powered by Sarvam Saaras v4 (codemix) + Sarvam 105B.
+                          {t.recallPoweredBy}
                         </p>
                       </div>
                     )}
@@ -2069,13 +2113,12 @@ export default function HomePage() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h2
-                        className={`rb-display text-xl font-bold tracking-wide ${activeMood.headingClass}`}
+                        className={`rb-display text-xl font-semibold tracking-tight ${activeMood.headingClass}`}
                       >
-                        Quick Quiz
+                        {t.quizTitle}
                       </h2>
                       <p className={`mt-0.5 text-xs ${activeMood.mutedTextClass}`}>
-                        3 comprehension questions in {LANGUAGE_LABELS[language]}{" "}
-                        with verbatim proof lines.
+                        {t.quizSub}
                       </p>
                     </div>
                     {quizQuestions && !isQuizLoading && (
@@ -2084,7 +2127,7 @@ export default function HomePage() {
                         onClick={handleGenerateQuiz}
                         className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${activeMood.buttonSecondaryClass}`}
                       >
-                        New quiz
+                        {t.newQuiz}
                       </button>
                     )}
                   </div>
@@ -2095,7 +2138,7 @@ export default function HomePage() {
                       onClick={handleGenerateQuiz}
                       className={`mt-4 w-full rounded-xl px-4 py-3 text-sm font-semibold transition active:scale-[0.98] sm:w-auto sm:px-8 ${activeMood.buttonPrimaryClass}`}
                     >
-                      Start 3-question quiz
+                      {t.startQuiz}
                     </button>
                   )}
 
@@ -2144,7 +2187,7 @@ export default function HomePage() {
                             <p
                               className={`text-xs font-semibold tracking-wider uppercase ${activeMood.headingClass}`}
                             >
-                              Final Score ({LANGUAGE_LABELS[quizLanguage]})
+                              {t.finalScore} ({LANGUAGE_LABELS[quizLanguage]})
                             </p>
                             <p className="rb-display mt-2 text-4xl font-bold">
                               {score} / {total}
@@ -2155,14 +2198,14 @@ export default function HomePage() {
                                 onClick={handleTryAgainQuiz}
                                 className={`flex-1 rounded-xl border px-4 py-2.5 text-sm font-semibold ${activeMood.buttonSecondaryClass}`}
                               >
-                                Try again
+                                {t.tryAgain}
                               </button>
                               <button
                                 type="button"
                                 onClick={handleGenerateQuiz}
                                 className={`flex-1 rounded-xl px-4 py-2.5 text-sm font-semibold ${activeMood.buttonPrimaryClass}`}
                               >
-                                New quiz
+                                {t.newQuiz}
                               </button>
                             </div>
                           </div>
@@ -2234,7 +2277,7 @@ export default function HomePage() {
                               }`}
                             >
                               <p className="font-semibold">
-                                {isCorrect ? "Correct!" : "Not quite."}
+                                {isCorrect ? t.correct : t.notQuite}
                               </p>
                               <p className="mt-1 opacity-95">
                                 {currentQ.reason}
@@ -2268,8 +2311,8 @@ export default function HomePage() {
                                 className={`mt-4 w-full rounded-xl px-4 py-2.5 text-sm font-semibold sm:w-auto sm:px-6 ${activeMood.buttonPrimaryClass}`}
                               >
                                 {quizIndex + 1 < total
-                                  ? "Next question"
-                                  : "See score"}
+                                  ? t.nextQuestion
+                                  : t.seeScore}
                               </button>
                             </div>
                           )}
@@ -2291,7 +2334,7 @@ export default function HomePage() {
                   }
                   className={`rounded-xl border px-4 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-35 ${activeMood.buttonSecondaryClass}`}
                 >
-                  &larr; Previous page
+                  {t.previousPage}
                 </button>
 
                 <span className={`rb-serif text-xs ${activeMood.mutedTextClass}`}>
@@ -2306,7 +2349,7 @@ export default function HomePage() {
                   }
                   className={`rounded-xl px-4 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-35 ${activeMood.buttonPrimaryClass}`}
                 >
-                  Next page &rarr;
+                  {t.nextPage}
                 </button>
               </div>
             </div>

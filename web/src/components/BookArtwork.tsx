@@ -1,14 +1,8 @@
 "use client";
 
+import { UI_TEXT } from "@/lib/i18n";
 import type { MoodId } from "@/lib/moods";
-
-const SCENE_CAPTIONS: Record<MoodId, string> = {
-  horror: "2:14 a.m. · Crimson mist curls from the cracked closet door",
-  mystery: "October rain · A solitary brass lantern glows over cobblestones",
-  adventure: "Hillside breeze · The compass locks onto the mist ridge",
-  warm: "Monsoon afternoon · Steaming tea beside a worn notebook",
-  calm: "Mountain snowmelt · Rivers carve meanders and fertile plains",
-};
+import type { ReadingLanguage } from "@/lib/readingHistory";
 
 const NANO_BANANA_IMAGES: Record<MoodId, string> = {
   horror: "/stories/horror.jpg",
@@ -106,11 +100,13 @@ export function GenreIcon({
 export function BookArtwork({
   mood,
   isPlaying,
+  language = "en",
 }: {
   mood: MoodId;
   isPlaying: boolean;
+  language?: ReadingLanguage;
 }) {
-  const caption = SCENE_CAPTIONS[mood];
+  const caption = UI_TEXT[language].moodSceneCaption[mood];
   const imgSrc = NANO_BANANA_IMAGES[mood];
   const style = FRAME_STYLES[mood];
 
