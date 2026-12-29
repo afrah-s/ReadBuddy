@@ -8,13 +8,13 @@ An immersive, multilingual audio-book and comprehension companion built for the 
 
 Photograph any English book page, step into its atmosphere with mood-matched **Sarvam Bulbul v4 Flash** narration and live **Web Audio** ambient soundscapes, switch seamlessly across **English, Kannada (ಕನ್ನಡ), and Hindi (हिन्दी)**, speak back what you remember with **Saaras v4**, and test understanding with **proof-backed Sarvam 105B quizzes**.
 
-**Live App:** [https://readbuddy-6li.pages.dev/](https://readbuddy-6li.pages.dev/) 
+**Live:** [https://readbuddy-6li.pages.dev/](https://readbuddy-6li.pages.dev/) 
 
 </div>
 
 ---
 
-## App Snapshots
+## Snapshots
 
 | Opening Landing Page | Mood Dashboard (English) |
 | :---: | :---: |
