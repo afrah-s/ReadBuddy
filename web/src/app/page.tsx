@@ -10,6 +10,7 @@ import { BookArtwork, GenreIcon } from "@/components/BookArtwork";
 import { DashboardHome } from "@/components/DashboardHome";
 import { LoginLanding } from "@/components/LoginLanding";
 import { MarkdownPage } from "@/components/MarkdownPage";
+import { StoryAudioPlayer } from "@/components/StoryAudioPlayer";
 import { AmbientAudioEngine } from "@/lib/ambientAudio";
 import {
   MOODS,
@@ -1625,11 +1626,11 @@ export default function HomePage() {
 
                       {audioUrl && originalAudioIsCurrent && (
                         <div className="mt-3">
-                          <audio
+                          <StoryAudioPlayer
                             key={audioUrl}
-                            controls
-                            preload="metadata"
                             src={audioUrl}
+                            accentHex={activeMood.accentHex}
+                            isDark={activeMood.isDark}
                             onPlay={() => {
                               setIsNarratorPlaying(true);
                               if (ambientEnabled) {
@@ -1650,12 +1651,9 @@ export default function HomePage() {
                                 audioEngineRef.current?.playSubSwell(0.5);
                               }
                             }}
-                            className="w-full"
-                          >
-                            Your browser does not support the audio element.
-                          </audio>
+                          />
                           <p
-                            className={`mt-1.5 text-[11px] ${activeMood.mutedTextClass}`}
+                            className={`mt-2 text-[11px] ${activeMood.mutedTextClass}`}
                           >
                             Press play to read along with {activeMood.soundLabel}.
                           </p>
@@ -1770,11 +1768,11 @@ export default function HomePage() {
                           )}
                         </div>
 
-                        <audio
+                        <StoryAudioPlayer
                           key={audioUrl}
-                          controls
-                          preload="metadata"
                           src={audioUrl}
+                          accentHex={activeMood.accentHex}
+                          isDark={activeMood.isDark}
                           onPlay={() => {
                             setIsNarratorPlaying(true);
                             if (ambientEnabled) {
@@ -1795,10 +1793,7 @@ export default function HomePage() {
                               audioEngineRef.current?.playSubSwell(0.5);
                             }
                           }}
-                          className="w-full"
-                        >
-                          Your browser does not support the audio element.
-                        </audio>
+                        />
                       </div>
                     )}
 
