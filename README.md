@@ -8,9 +8,25 @@ An immersive, multilingual audio-book and comprehension companion built for the 
 
 Photograph any English book page, step into its atmosphere with mood-matched **Sarvam Bulbul v4 Flash** narration and live **Web Audio** ambient soundscapes, switch seamlessly across **English, Kannada (ಕನ್ನಡ), and Hindi (हिन्दी)**, speak back what you remember with **Saaras v4**, and test understanding with **proof-backed Sarvam 105B quizzes**.
 
-*Demo video: [Add your recorded video link here]*
+**Live App:** [https://readbuddy-6li.pages.dev/](https://readbuddy-6li.pages.dev/) 
 
 </div>
+
+---
+
+## App Snapshots
+
+| Opening Landing Page | Mood Dashboard (English) |
+| :---: | :---: |
+| ![ReadBuddy Landing Page](docs/screenshots/01-landing.png) | ![ReadBuddy English Dashboard](docs/screenshots/02-dashboard.png) |
+
+| Open-Book Reader · Horror (English) | Trilingual Reader · Kannada (ಕನ್ನಡ) |
+| :---: | :---: |
+| ![The Fourth Knock Reader](docs/screenshots/03-reader-horror.png) | ![The Fourth Knock in Kannada](docs/screenshots/04-reader-kannada.png) |
+
+| Mood Dashboard · Hindi (हिन्दी) |
+| :---: |
+| ![ReadBuddy Hindi Dashboard](docs/screenshots/05-dashboard-hindi.png) |
 
 ---
 
@@ -176,7 +192,7 @@ Open **`http://localhost:3000`**.
 - **Start Command**: `uvicorn main:app --host 0.0.0.0 --port $PORT`
 - **Environment Variables**:
   - `SARVAM_API_KEY` — your Sarvam API key
-  - `ALLOWED_ORIGINS` — your Cloudflare Pages origin (e.g., `https://readbuddy.pages.dev`)
+  - `ALLOWED_ORIGINS` — your Cloudflare Pages origin (e.g., `https://readbuddy-6li.pages.dev`)
   - `TRUST_PROXY_HEADERS=true` — enables safe client-IP detection behind Render's proxy
   - `TRUSTED_PROXY_HOPS=1` — adjust if additional reverse proxies sit in front
 
