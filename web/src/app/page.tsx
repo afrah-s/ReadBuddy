@@ -1459,7 +1459,7 @@ export default function HomePage() {
             {/* Ornate Book Frame */}
             <div
               key={`${mood}-${chapter}-${flipKey}`}
-              className={`relative overflow-hidden rounded-3xl border p-5 sm:p-8 ${
+              className={`relative overflow-x-clip rounded-3xl border p-5 sm:p-8 ${
                 activeMood.bookPageClass
               } ${activeMood.cardClass} ${
                 flipDirection === "next" ? "rb-page-next" : "rb-page-prev"
@@ -1547,7 +1547,7 @@ export default function HomePage() {
                     </div>
                   </div>
 
-                  <div className="flex flex-col gap-4">
+                  <div className="flex flex-col gap-4 lg:sticky lg:top-6 lg:self-start">
                     <BookArtwork
                       mood={mood}
                       isPlaying={isNarratorPlaying || isAmbientPlaying}
@@ -1890,7 +1890,7 @@ export default function HomePage() {
                     </div>
                   </div>
 
-                  <div className="flex flex-col justify-between gap-4">
+                  <div className="flex flex-col gap-4 lg:sticky lg:top-6 lg:self-start">
                     <BookArtwork
                       mood={mood}
                       isPlaying={isNarratorPlaying || isAmbientPlaying}
@@ -1907,6 +1907,19 @@ export default function HomePage() {
                         Use the floating sound button in the bottom-right corner
                         to adjust volume or preview cues like knocks.
                       </p>
+                      <div className="mt-4 flex flex-wrap items-center gap-3 pt-1">
+                        {activeMood.kineticWords.map((word, idx) => (
+                          <button
+                            key={`p2-${mood}-${word}-${idx}`}
+                            type="button"
+                            onClick={handlePreviewCue}
+                            className={`rb-kinetic rb-serif cursor-pointer text-lg font-semibold ${activeMood.headingClass}`}
+                            style={{ animationDelay: `${idx * 0.45}s` }}
+                          >
+                            {word}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 </div>
